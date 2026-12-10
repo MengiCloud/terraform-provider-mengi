@@ -83,6 +83,9 @@ func TestDeploymentConfigValidation(t *testing.T) {
 		{"upper-case cluster ID", docker(map[string]any{"cluster_id": "6F1C0A3E-0D7E-4C55-9D43-4B1E2F8F9A10"}), "cluster_id"},
 		{"empty command", docker(map[string]any{"command": []any{}}), "command"},
 		{"blank command item", docker(map[string]any{"command": []any{"  "}}), "command"},
+		// Sent as "", not as the null configured.
+		{"null command item", docker(map[string]any{"command": []any{"sh", nil}}), "command"},
+		{"null args item", docker(map[string]any{"args": []any{nil}}), "args"},
 		{"empty environment", docker(map[string]any{"environment_variables": []any{}}), "environment_variables"},
 		{"value and secret_ref", envVar(map[string]any{"name": "A", "value": "x", "secret_ref": "A"}), "environment_variables"},
 		{"neither value nor secret_ref", envVar(map[string]any{"name": "A"}), "environment_variables"},
