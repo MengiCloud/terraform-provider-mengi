@@ -622,7 +622,7 @@ func TestClusterUpdateKeepsAFailedStepQueuedWhenItsRetryFails(t *testing.T) {
 		"server_type": "cx33", "generation": 5, "observed_generation": 5,
 		"update_error": "The node type change could not be completed.",
 	}))
-	f.failRetries = true
+	f.failRetryRequests = true
 	prior := fakeClusterState(nil)
 	planned := fakeClusterState(map[string]any{"server_type": "cx33", "maintenance_hour_utc": 4})
 	attrs, diags := updateResource(t, f.URL+"/api/v1", prior, planned)
@@ -636,13 +636,35 @@ func TestClusterUpdateKeepsAFailedStepQueuedWhenItsRetryFails(t *testing.T) {
 		t.Errorf("server_type = %v; want cx23, the type the nodes still have", attrs["server_type"])
 	}
 
-	f.failRetries = false
+	f.failRetryRequests = false
 	before := len(f.all())
 	if _, diags := updateResource(t, f.URL+"/api/v1", prior, planned); len(errorsAt(diags, "")) > 0 {
 		t.Fatalf("update after the failed retry: %v", errorsAt(diags, ""))
 	}
 	if next := f.all()[before:]; !slices.Contains(next, "POST /api/v1/clusters/"+testClusterID+"/server-type/retry") {
 		t.Errorf("requests of the next apply %v; want the server type change queued again", next)
+	}
+}
+
+// A failed change queued again is waited for before anything else is sent:
+// the next change would clear its failure, and with it the only sign that
+// the nodes still run the type from before.
+func TestClusterUpdateWaitsForTheRetryBeforeTheNextChange(t *testing.T) {
+	f := newFakeClusterAPI(t, fakeCluster(map[string]any{
+		"server_type": "cx33", "generation": 5, "observed_generation": 5,
+		"update_error": "The node type change could not be completed.",
+	}))
+	f.failRetryJobs = true
+	attrs, diags := updateResource(t, f.URL+"/api/v1", fakeClusterState(nil),
+		fakeClusterState(map[string]any{"server_type": "cx33", "maintenance_hour_utc": 4}))
+	if errs := errorsAt(diags, ""); len(errs) != 1 || !strings.Contains(errs[0], "could not be completed") {
+		t.Fatalf("errors %q; want the failed retry's", errs)
+	}
+	if len(f.patches) > 0 {
+		t.Errorf("requests %v; want no PATCH after the retry failed", f.all())
+	}
+	if !attrs["server_type"].Equal(tftypes.NewValue(tftypes.String, "cx23")) {
+		t.Errorf("server_type = %v; want cx23, the type the nodes still have", attrs["server_type"])
 	}
 }
 
@@ -730,13 +752,14 @@ func TestClusterReadKeepsTheKubeconfigWhenItCannotBeRead(t *testing.T) {
 // failChanges, or never with loseChanges.
 type fakeClusterAPI struct {
 	*recordingAPI
-	mu          sync.Mutex
-	cluster     map[string]any   // as GET answers it, and the answer to a create
-	created     map[string]any   // the create's body
-	patches     []map[string]any // the bodies of the PATCHes of the cluster
-	failChanges bool
-	loseChanges bool
-	failRetries bool // the server type's retry answers 503
+	mu                sync.Mutex
+	cluster           map[string]any   // as GET answers it, and the answer to a create
+	created           map[string]any   // the create's body
+	patches           []map[string]any // the bodies of the PATCHes of the cluster
+	failChanges       bool
+	loseChanges       bool
+	failRetryRequests bool // the server type's retry answers 503
+	failRetryJobs     bool // the server type's retry is accepted, then fails
 	// kubeconfigStatus, when set, is the kubeconfig's answer instead of it.
 	kubeconfigStatus int
 }
@@ -830,11 +853,14 @@ func newFakeClusterAPI(t *testing.T, cluster map[string]any) *fakeClusterAPI {
 	mux.HandleFunc("POST "+path+"/server-type/retry", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		if f.failRetries {
+		if f.failRetryRequests {
 			http.Error(w, `{"detail": "unavailable"}`, http.StatusServiceUnavailable)
 			return
 		}
 		change()
+		if f.failRetryJobs {
+			f.cluster["update_error"] = "The node type change could not be completed."
+		}
 		answer(w)
 	})
 	mux.HandleFunc("GET "+path+"/kubeconfig", func(w http.ResponseWriter, _ *http.Request) {

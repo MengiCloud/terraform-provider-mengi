@@ -587,10 +587,11 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 	cur := clusterResourceFromAPI(c, "", nil)
 	change, changed := settingsChange(plan, cur)
 	requeue := failedSteps(plan, cur, applied, c.UpdateError.GetOrEmpty() != "")
-	if changed || len(requeue) > 0 || observedGeneration(c) < generation(c) {
-		// Failed changes first: the API forgets a failure at the next change,
-		// so a failed retry after the PATCH could not be retried again.
-		target := generation(c)
+	// Failed changes first, and applied before anything else is sent: the
+	// API forgets a failure at the next change, and with it that the
+	// cluster still runs the settings from before.
+	if len(requeue) > 0 {
+		target := 0
 		for _, step := range requeue {
 			answer, err := step.requeue(ctx, r.api, id, latest)
 			if err != nil {
@@ -599,15 +600,23 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 			}
 			latest, target = answer, max(target, generation(answer))
 		}
-		if changed {
-			answer, err := r.patch(ctx, id, change)
-			if err != nil {
-				fail(err)
-				return
-			}
-			latest, target = answer, max(target, generation(answer))
-		}
 		if err := wait(target); err != nil {
+			fail(err)
+			return
+		}
+		applied = clusterResourceFromAPI(latest, prior.Kubeconfig.ValueString(), nil)
+	}
+	if changed {
+		answer, err := r.patch(ctx, id, change)
+		if err != nil {
+			fail(err)
+			return
+		}
+		latest = answer
+	}
+	// The change just sent, or one still being applied from before.
+	if changed || observedGeneration(latest) < generation(latest) {
+		if err := wait(generation(latest)); err != nil {
 			fail(err)
 			return
 		}
