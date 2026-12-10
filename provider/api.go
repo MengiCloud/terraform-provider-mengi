@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
-	"net/url"
 	"strings"
+	"syscall"
 
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 
@@ -45,14 +47,26 @@ func (e *apiStatusError) Error() string {
 
 // retryable reports whether a failed API call may succeed when repeated: the
 // request or its answer was lost on the way, or the API was briefly unable
-// to answer. A refused request, or an answer the client cannot read, is not.
+// to answer. Anything else fails at once, so that a wrong api_url or an
+// untrusted certificate is reported now rather than after the wait's
+// timeout: a refused connection or request, an unknown host, a TLS failure,
+// an answer the client cannot read.
 func retryable(err error) bool {
 	var status *apiStatusError
 	if errors.As(err, &status) {
 		return status.status >= http.StatusInternalServerError || status.status == http.StatusTooManyRequests
 	}
-	var transport *url.Error
-	return errors.As(err, &transport)
+	// Before net.Error: a DNS error is one, and a missing host is not
+	// temporary.
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return dns.IsTemporary || dns.IsTimeout
+	}
+	var network net.Error
+	if errors.As(err, &network) && network.Timeout() {
+		return true
+	}
+	return errors.Is(err, syscall.ECONNRESET) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 const maxErrorBody = 500
