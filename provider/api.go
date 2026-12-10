@@ -45,9 +45,10 @@ func (e *apiStatusError) Error() string {
 	return fmt.Sprintf("%s: HTTP %d: %s", e.op, e.status, e.detail)
 }
 
-// unconfirmedCreate is a create the API accepted, with a 2xx status, whose
-// answer does not identify what it created: the answer cannot be read, or
-// lacks the object's identity. Unlike a refused create, the object may exist.
+// unconfirmedCreate is a create the API accepted, with its documented 201,
+// whose answer does not identify what it created: the answer cannot be read,
+// or lacks the object's identity. Unlike a refused create, the object may
+// exist.
 type unconfirmedCreate struct {
 	status int
 	cause  string
@@ -58,16 +59,17 @@ func (e *unconfirmedCreate) Error() string {
 }
 
 // readCreated reads the answer to a create, as the client's send method
-// returned it, into T. A 2xx answer that cannot be read, or whose T is not
+// returned it, into T. A 201 that cannot be read, or whose T is not
 // identified, is an *unconfirmedCreate; the generated parser would return
-// only its error, which a caller cannot tell from a refused create.
+// only its error, which a caller cannot tell from a refused create. Any
+// other status, a gateway's 200 page included, is a refused create.
 func readCreated[T any](op string, rsp *http.Response, err error, identified func(*T) bool) (*T, error) {
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rsp.Body.Close() }()
 	body, err := io.ReadAll(rsp.Body)
-	if rsp.StatusCode < 200 || rsp.StatusCode > 299 {
+	if rsp.StatusCode != http.StatusCreated {
 		if err != nil {
 			return nil, err
 		}
