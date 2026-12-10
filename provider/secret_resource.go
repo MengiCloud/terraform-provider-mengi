@@ -195,6 +195,7 @@ func (r *secretResource) Read(ctx context.Context, req resource.ReadRequest, res
 	name := state.Name.ValueString()
 	var status int
 	var body []byte
+	var found bool
 	if !state.tracksValue() {
 		out, err := r.api.GetSecretApiV1SecretsSecretNameGetWithResponse(ctx, name,
 			&client.GetSecretApiV1SecretsSecretNameGetParams{OrganizationId: &org})
@@ -202,8 +203,8 @@ func (r *secretResource) Read(ctx context.Context, req resource.ReadRequest, res
 			resp.Diagnostics.AddError("Cannot read the secret", err.Error())
 			return
 		}
-		status, body = out.StatusCode(), out.Body
-		if out.JSON200 != nil {
+		status, body, found = out.StatusCode(), out.Body, out.JSON200 != nil
+		if found {
 			state.Key = types.StringValue(out.JSON200.Key)
 		}
 	} else {
@@ -215,18 +216,17 @@ func (r *secretResource) Read(ctx context.Context, req resource.ReadRequest, res
 			resp.Diagnostics.AddError("Cannot read the secret", err.Error())
 			return
 		}
-		status, body = out.StatusCode(), out.Body
-		if out.JSON200 != nil {
+		status, body, found = out.StatusCode(), out.Body, out.JSON200 != nil
+		if found {
 			state.Key = types.StringValue(out.JSON200.Key)
 			state.Value = types.StringValue(out.JSON200.Value)
 		}
 	}
-	switch status {
-	case http.StatusOK:
-	case http.StatusNotFound:
+	switch {
+	case status == http.StatusNotFound:
 		resp.State.RemoveResource(ctx)
 		return
-	default:
+	case !found:
 		resp.Diagnostics.AddError("Cannot read the secret", apiError("read secret "+name, status, body).Error())
 		return
 	}
@@ -271,11 +271,11 @@ func (r *secretResource) Delete(ctx context.Context, req resource.DeleteRequest,
 }
 
 // deleteSecret deletes the secret name; deleting one that is already gone
-// succeeds.
+// succeeds. Only the API's own answer confirms a delete.
 func deleteSecret(ctx context.Context, api *client.ClientWithResponses, name string,
 	params *client.DeleteSecretApiV1SecretsSecretNameDeleteParams) error {
 	out, err := api.DeleteSecretApiV1SecretsSecretNameDeleteWithResponse(ctx, name, params)
-	if err == nil && out.StatusCode() != http.StatusOK && out.StatusCode() != http.StatusNotFound {
+	if err == nil && out.JSON200 == nil && out.StatusCode() != http.StatusNotFound {
 		err = apiError("delete secret", out.StatusCode(), out.Body)
 	}
 	return err
