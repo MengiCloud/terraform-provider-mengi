@@ -68,7 +68,8 @@ const (
 // again changes nothing, so a failed step is queued again through its own
 // route, which always queues its job.
 type clusterStep struct {
-	values  func(clusterStepValues) []attr.Value // the attributes it applies
+	values  func(clusterStepValues) []attr.Value                // the attributes it applies
+	take    func(dst *clusterStepValues, src clusterStepValues) // copies them from src
 	requeue func(context.Context, *client.ClientWithResponses, uuid.UUID, *client.ClusterResponse) (*client.ClusterResponse, error)
 }
 
@@ -76,6 +77,9 @@ var clusterSteps = []clusterStep{
 	{
 		values: func(v clusterStepValues) []attr.Value {
 			return []attr.Value{v.AutoscalingEnabled, v.MinNodes, v.MaxNodes}
+		},
+		take: func(dst *clusterStepValues, src clusterStepValues) {
+			dst.AutoscalingEnabled, dst.MinNodes, dst.MaxNodes = src.AutoscalingEnabled, src.MinNodes, src.MaxNodes
 		},
 		requeue: func(ctx context.Context, api *client.ClientWithResponses, id uuid.UUID, stored *client.ClusterResponse) (*client.ClusterResponse, error) {
 			out, err := api.UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithResponse(ctx, id,
@@ -92,6 +96,7 @@ var clusterSteps = []clusterStep{
 	},
 	{
 		values: func(v clusterStepValues) []attr.Value { return []attr.Value{v.ServerType} },
+		take:   func(dst *clusterStepValues, src clusterStepValues) { dst.ServerType = src.ServerType },
 		requeue: func(ctx context.Context, api *client.ClientWithResponses, id uuid.UUID, _ *client.ClusterResponse) (*client.ClusterResponse, error) {
 			out, err := api.RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostWithResponse(ctx, id)
 			if err != nil {
@@ -102,6 +107,7 @@ var clusterSteps = []clusterStep{
 	},
 	{
 		values: func(v clusterStepValues) []attr.Value { return []attr.Value{v.RegionLocations} },
+		take:   func(dst *clusterStepValues, src clusterStepValues) { dst.RegionLocations = src.RegionLocations },
 		requeue: func(ctx context.Context, api *client.ClientWithResponses, id uuid.UUID, stored *client.ClusterResponse) (*client.ClusterResponse, error) {
 			out, err := api.UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithResponse(ctx, id,
 				client.RegionLocationsUpdate{RegionLocations: stored.RegionLocations.GetOrEmpty()})
@@ -116,6 +122,9 @@ var clusterSteps = []clusterStep{
 		// re-registering the cluster, which the bundle route queues.
 		values: func(v clusterStepValues) []attr.Value {
 			return []attr.Value{v.ComponentBundleVersion, v.DNSCredentialID}
+		},
+		take: func(dst *clusterStepValues, src clusterStepValues) {
+			dst.ComponentBundleVersion, dst.DNSCredentialID = src.ComponentBundleVersion, src.DNSCredentialID
 		},
 		requeue: func(ctx context.Context, api *client.ClientWithResponses, id uuid.UUID, stored *client.ClusterResponse) (*client.ClusterResponse, error) {
 			out, err := api.UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithResponse(ctx, id,

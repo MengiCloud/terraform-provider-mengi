@@ -668,6 +668,32 @@ func TestClusterUpdateWaitsForTheRetryBeforeTheNextChange(t *testing.T) {
 	}
 }
 
+// Several failed changes are queued again one at a time, each waited for
+// before the next is sent: the next would clear the failure of the one
+// before.
+func TestClusterUpdateRetriesFailedStepsOneAtATime(t *testing.T) {
+	f := newFakeClusterAPI(t, fakeCluster(map[string]any{
+		"server_type": "cx33", "component_bundle_version": "latest", "generation": 5, "observed_generation": 5,
+		"update_error": "The node type change could not be completed.",
+	}))
+	f.failRetryJobs = true
+	attrs, diags := updateResource(t, f.URL+"/api/v1", fakeClusterState(nil),
+		fakeClusterState(map[string]any{"server_type": "cx33", "component_bundle_version": "latest"}))
+	if errs := errorsAt(diags, ""); len(errs) != 1 || !strings.Contains(errs[0], "could not be completed") {
+		t.Fatalf("errors %q (requests %v); want the failed retry's", errs, f.all())
+	}
+	if !attrs["server_type"].Equal(tftypes.NewValue(tftypes.String, "cx23")) {
+		t.Errorf("server_type = %v; want cx23, the type the nodes still have", attrs["server_type"])
+	}
+	if !attrs["component_bundle_version"].Equal(tftypes.NewValue(tftypes.String, "stable")) {
+		t.Errorf("component_bundle_version = %v; want stable, the channel not yet queued again",
+			attrs["component_bundle_version"])
+	}
+	if slices.Contains(f.all(), "PATCH /api/v1/clusters/"+testClusterID+"/component-bundle") {
+		t.Errorf("requests %v; want no other step queued after the failed one", f.all())
+	}
+}
+
 // A change still being applied when an apply starts is waited for first:
 // sending another change would clear its failure, should it fail.
 func TestClusterUpdateWaitsForAPendingChangeBeforeTheNextOne(t *testing.T) {
@@ -888,6 +914,15 @@ func newFakeClusterAPI(t *testing.T, cluster map[string]any) *fakeClusterAPI {
 		if f.failRetryJobs {
 			f.cluster["update_error"] = "The node type change could not be completed."
 		}
+		answer(w)
+	})
+	mux.HandleFunc("PATCH "+path+"/component-bundle", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		var body struct{ Version string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.cluster["component_bundle_version"] = body.Version
+		change()
 		answer(w)
 	})
 	mux.HandleFunc("GET "+path+"/kubeconfig", func(w http.ResponseWriter, _ *http.Request) {

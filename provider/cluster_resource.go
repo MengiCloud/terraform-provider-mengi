@@ -553,11 +553,18 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 	what := fmt.Sprintf("cluster %q (%s)", prior.Name.ValueString(), id)
 	applied := prior
 	var latest *client.ClusterResponse
+	// retrying: failed steps are being queued again. A retry that succeeds
+	// clears the failure of the steps not yet queued, so the API's values
+	// say nothing of them until they are.
+	retrying := false
 	// fail saves what the cluster runs: the framework would save the plan.
 	fail := func(err error) {
 		state := applied
 		if latest != nil {
 			state = clusterResourceFromAPI(latest, prior.Kubeconfig.ValueString(), &applied)
+			if retrying {
+				state.clusterStepValues = applied.clusterStepValues
+			}
 		}
 		state.Timeouts = plan.Timeouts
 		resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
@@ -597,25 +604,24 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 	cur := clusterResourceFromAPI(c, "", nil)
 	change, changed := settingsChange(plan, cur)
 	requeue := failedSteps(plan, cur, applied, c.UpdateError.GetOrEmpty() != "")
-	// Failed changes first, and applied before anything else is sent: the
-	// API forgets a failure at the next change, and with it that the
-	// cluster still runs the settings from before.
-	if len(requeue) > 0 {
-		target := 0
-		for _, step := range requeue {
-			answer, err := step.requeue(ctx, r.api, id, latest)
-			if err != nil {
-				fail(err)
-				return
-			}
-			latest, target = answer, max(target, generation(answer))
-		}
-		if err := wait(target); err != nil {
+	// Failed changes first, one at a time and each applied before anything
+	// else is sent: the API forgets a failure at the next change, and with
+	// it that the cluster still runs the settings from before.
+	retrying = len(requeue) > 0
+	for _, step := range requeue {
+		answer, err := step.requeue(ctx, r.api, id, latest)
+		if err != nil {
 			fail(err)
 			return
 		}
-		applied = clusterResourceFromAPI(latest, prior.Kubeconfig.ValueString(), nil)
+		latest = answer
+		if err := wait(generation(answer)); err != nil {
+			fail(err)
+			return
+		}
+		step.take(&applied.clusterStepValues, clusterResourceFromAPI(latest, "", nil).clusterStepValues)
 	}
+	retrying = false
 	if changed {
 		answer, err := r.patch(ctx, id, change)
 		if err != nil {
