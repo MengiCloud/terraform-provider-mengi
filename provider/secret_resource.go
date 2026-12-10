@@ -165,6 +165,16 @@ func (r *secretResource) Create(ctx context.Context, req resource.CreateRequest,
 	if org, err := created.OrganizationId.Get(); err == nil {
 		plan.OrganizationID = types.StringValue(org)
 	}
+	if plan.OrganizationID.IsUnknown() {
+		// The API put it in the personal organization, its default for a
+		// secret created without one, without saying so.
+		org, err := personalOrganizationID(ctx, r.api)
+		if err != nil {
+			resp.Diagnostics.AddError("Cannot create the secret", untrackedSecret(ctx, r.api, created.Name, err))
+			return
+		}
+		plan.OrganizationID = types.StringValue(org)
+	}
 	plan.ID = types.StringValue(secretID(plan.OrganizationID.ValueString(), created.Name))
 	plan.Key = types.StringValue(created.Key)
 	plan.ValueWO = types.StringNull()
@@ -250,14 +260,36 @@ func (r *secretResource) Delete(ctx context.Context, req resource.DeleteRequest,
 		return
 	}
 	org := uuid.MustParse(state.OrganizationID.ValueString())
-	out, err := r.api.DeleteSecretApiV1SecretsSecretNameDeleteWithResponse(ctx, state.Name.ValueString(),
-		&client.DeleteSecretApiV1SecretsSecretNameDeleteParams{OrganizationId: &org})
+	if err := deleteSecret(ctx, r.api, state.Name.ValueString(),
+		&client.DeleteSecretApiV1SecretsSecretNameDeleteParams{OrganizationId: &org}); err != nil {
+		resp.Diagnostics.AddError("Cannot delete the secret", err.Error())
+	}
+}
+
+// deleteSecret deletes the secret name; deleting one that is already gone
+// succeeds.
+func deleteSecret(ctx context.Context, api *client.ClientWithResponses, name string,
+	params *client.DeleteSecretApiV1SecretsSecretNameDeleteParams) error {
+	out, err := api.DeleteSecretApiV1SecretsSecretNameDeleteWithResponse(ctx, name, params)
 	if err == nil && out.StatusCode() != http.StatusOK && out.StatusCode() != http.StatusNotFound {
 		err = apiError("delete secret", out.StatusCode(), out.Body)
 	}
-	if err != nil {
-		resp.Diagnostics.AddError("Cannot delete the secret", err.Error())
+	return err
+}
+
+// untrackedSecret deletes a secret just created without organization_id
+// whose organization could not be found out, so the state cannot hold it,
+// and says what happened. Deleted without organization_id too, it is
+// deleted from the organization the API created it in.
+func untrackedSecret(ctx context.Context, api *client.ClientWithResponses, name string, cause error) string {
+	what := fmt.Sprintf("The API created the secret %s without saying which organization owns it, and finding "+
+		"the personal organization failed: %s.", name, cause)
+	if err := deleteSecret(context.WithoutCancel(ctx), api, name,
+		&client.DeleteSecretApiV1SecretsSecretNameDeleteParams{}); err != nil {
+		return fmt.Sprintf("%s\n\nDeleting the secret again failed too: %s. Delete it, or import it, before "+
+			"applying again.", what, err)
 	}
+	return what + "\n\nThe secret was deleted again. Apply again, or set organization_id."
 }
 
 func (r *secretResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

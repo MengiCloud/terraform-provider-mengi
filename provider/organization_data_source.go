@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -135,4 +136,22 @@ func (d *organizationDataSource) bySlug(ctx context.Context, slug string) (organ
 		IsPersonal: types.BoolPointerValue(o.IsPersonal),
 		Role:       enumValue(o.CurrentUserRole),
 	}, nil
+}
+
+// personalOrganizationID is the ID of the API key's user's personal
+// organization, where the API puts what is created without an organization.
+func personalOrganizationID(ctx context.Context, api *client.ClientWithResponses) (string, error) {
+	out, err := api.ListOrganizationsApiV1OrganizationsGetWithResponse(ctx)
+	if err == nil && out.JSON200 == nil {
+		err = apiError("list organizations", out.StatusCode(), out.Body)
+	}
+	if err != nil {
+		return "", err
+	}
+	for _, o := range out.JSON200.Organizations {
+		if o.IsPersonal != nil && *o.IsPersonal {
+			return o.Id.String(), nil
+		}
+	}
+	return "", errors.New("the API key's user has no personal organization")
 }
