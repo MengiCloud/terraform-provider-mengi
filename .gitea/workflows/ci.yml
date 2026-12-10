@@ -8,7 +8,9 @@ name: CI
 # acceptance runs on ready pull requests and on workflow_dispatch: a draft
 # (title prefixed "WIP:") skips it, and removing the prefix (an `edited`
 # event) starts a run. A newer event for the same PR cancels the run in
-# progress.
+# progress. mengicloud is private and the job's own token cannot read it:
+# acceptance needs the repository secret MENGICLOUD_READ_TOKEN, a token that
+# can, and is skipped with a warning while it is not set.
 
 on:
   pull_request:
@@ -54,20 +56,40 @@ jobs:
             exit 1
           fi
 
-  acceptance:
+  # A job's if cannot read secrets; this job tells acceptance whether the
+  # token is there.
+  acceptance-gate:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.token.outputs.ready }}
+    steps:
+      - id: token
+        env:
+          TOKEN: ${{ secrets.MENGICLOUD_READ_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Acceptance tests skipped: set the repository secret MENGICLOUD_READ_TOKEN to a token that can read mengi-cloud/mengicloud."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  acceptance:
+    needs: acceptance-gate
+    if: ${{ needs.acceptance-gate.outputs.ready == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      # The backend under test. mengicloud is private: MENGICLOUD_READ_TOKEN,
-      # a token that can read it, is used when set, else the job's own token.
+      # The backend under test.
       - uses: actions/checkout@v7
         with:
           repository: mengi-cloud/mengicloud
           ref: main
           path: .mengicloud
-          token: ${{ secrets.MENGICLOUD_READ_TOKEN || github.token }}
+          token: ${{ secrets.MENGICLOUD_READ_TOKEN }}
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
