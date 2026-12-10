@@ -2,8 +2,10 @@ package surface
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -188,7 +190,94 @@ func TestDiffPulumi(t *testing.T) {
 		{"config variable removed", func(s map[string]any) {
 			delete(at(s, "config", "variables"), "apiUrl")
 		}, Major, "breaking: config: apiUrl: removed"},
+		// Pulumi lists the required variables under "defaults".
+		{"config variable becomes required", func(s map[string]any) {
+			at(s, "config")["defaults"] = []any{"apiUrl"}
+		}, Major, "breaking: config: apiUrl: becomes required"},
+		{"input changes type, output does not", func(s map[string]any) {
+			at(resource(s), "inputProperties", "replicas")["type"] = "string"
+		}, Major, "breaking: resource " + deployment +
+			": replicas: type changes from integer to input string, output integer"},
+		{"input becomes secret", func(s map[string]any) {
+			at(resource(s), "inputProperties", "name")["secret"] = true
+		}, Major, "breaking: resource " + deployment + ": name: sensitive changes from false to true"},
+		{"changing an input starts replacing the resource", func(s map[string]any) {
+			at(resource(s), "inputProperties", "replicas")["willReplaceOnChanges"] = true
+		}, Major, "breaking: resource " + deployment + ": replicas: changing it now replaces the resource"},
+		{"input becomes plain", func(s map[string]any) {
+			at(resource(s), "inputProperties", "replicas")["plain"] = true
+		}, Major, "breaking: resource " + deployment +
+			": replicas: type changes from integer to input plain integer, output integer"},
 	})
+}
+
+// Shapes of a Pulumi schema that the fixture, bridged from Terraform, does
+// not have.
+func TestDiffPulumiShapes(t *testing.T) {
+	type shape struct{ output, size, enum string }
+	schema := func(s shape) Surface {
+		t.Helper()
+		raw := fmt.Sprintf(`{"name": "x",
+			"resources": {"x:index:R": {
+				"inputProperties": {"mode": {"$ref": "#/types/x:index:Mode"}, "size": %[1]s},
+				"properties": {"size": %[1]s}}},
+			"functions": {"x:index:f": {"outputs": %[2]s}},
+			"types": {"x:index:Mode": {"type": "string", "enum": %[3]s}}}`, s.size, s.output, s.enum)
+		surface, err := FromPulumi([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return surface
+	}
+	base := shape{
+		output: `{"type": "string"}`,
+		size:   `{"type": "integer"}`,
+		enum:   `[{"name": "Fast", "value": "fast", "description": "Fast."}]`,
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*shape)
+		// The change list, "" for none.
+		want string
+	}{
+		{"enum value's description", func(s *shape) {
+			s.enum = `[{"name": "Fast", "value": "fast", "description": "Quick."}]`
+		}, ""},
+		{"enum value renamed", func(s *shape) {
+			s.enum = `[{"name": "Quick", "value": "fast"}]`
+		}, `breaking: resource x:index:R: mode: type changes from enum string(Fast="fast") to enum string(Quick="fast")`},
+		{"function returns another type", func(s *shape) {
+			s.output = `{"type": "integer"}`
+		}, "breaking: function x:index:f: return: type changes from string to integer"},
+		{"union gains an alternative", func(s *shape) {
+			s.size = `{"type": "integer", "oneOf": [{"type": "integer"}, {"type": "string"}]}`
+		}, "breaking: resource x:index:R: size: type changes from integer to integer oneOf(integer | string)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changed := base
+			tc.edit(&changed)
+			changes, err := Diff(schema(base), schema(changed))
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := make([]string, len(changes))
+			for i, c := range changes {
+				lines[i] = c.String()
+			}
+			if got := strings.Join(lines, "\n"); got != tc.want {
+				t.Errorf("changes:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFromPulumiRefusesUnionsOfObjects(t *testing.T) {
+	_, err := FromPulumi([]byte(`{"name": "x",
+		"resources": {"x:index:R": {"properties": {"p": {"oneOf": [{"$ref": "#/types/x:index:O"}, {"type": "string"}]}}}},
+		"types": {"x:index:O": {"type": "object", "properties": {"q": {"type": "string"}}}}}`))
+	if err == nil {
+		t.Fatal("read a union of object types")
+	}
 }
 
 func TestDiffRefusesToCompareDifferentKinds(t *testing.T) {

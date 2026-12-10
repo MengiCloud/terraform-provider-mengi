@@ -8,20 +8,24 @@ import (
 )
 
 // FromPulumi reads the surface of a Pulumi package from its schema, the one
-// `pulumi package get-schema` prints. A Pulumi schema does not say which
-// properties replace a resource: compare the surfaces of the Terraform
-// provider a bridged package is built from for that.
+// `pulumi package get-schema` prints. A package bridged from a Terraform
+// provider built with the plugin framework does not mark the properties that
+// replace a resource (willReplaceOnChanges): compare the surfaces of that
+// Terraform provider for them.
 func FromPulumi(raw []byte) (Surface, error) {
 	var schema struct {
 		Config struct {
 			Variables map[string]pulumiProperty `json:"variables"`
-			Required  []string                  `json:"required"`
+			// Pulumi writes the names of the required variables under
+			// "defaults" (ConfigSpec.Required in pulumi/pkg/codegen/schema).
+			Required []string `json:"defaults"`
 		} `json:"config"`
 		Provider  pulumiResource            `json:"provider"`
 		Resources map[string]pulumiResource `json:"resources"`
 		Functions map[string]struct {
-			Inputs  *pulumiObject `json:"inputs"`
-			Outputs *pulumiObject `json:"outputs"`
+			Inputs *pulumiObject `json:"inputs"`
+			// An object type, or since Pulumi 3.x any type.
+			Outputs json.RawMessage `json:"outputs"`
 		} `json:"functions"`
 		Types map[string]pulumiType `json:"types"`
 	}
@@ -41,23 +45,50 @@ func FromPulumi(raw []byte) (Surface, error) {
 		add("resource "+token, l.resource(r))
 	}
 	for token, fn := range schema.Functions {
-		var in, out pulumiObject
+		var in pulumiObject
 		if fn.Inputs != nil {
 			in = *fn.Inputs
 		}
-		if fn.Outputs != nil {
-			out = *fn.Outputs
+		out, err := functionOutputs(fn.Outputs)
+		if err != nil {
+			return Surface{}, fmt.Errorf("function %s: %w", token, err)
 		}
 		add("function "+token, l.object(in, out))
 	}
 	return s, l.err
 }
 
+// functionOutputs reads what a function returns: an object type's
+// properties, or any other type as one property named "return".
+func functionOutputs(raw json.RawMessage) (pulumiObject, error) {
+	var obj pulumiObject
+	if len(raw) == 0 || string(raw) == "null" {
+		return obj, nil
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil || obj.Properties != nil {
+		return obj, err
+	}
+	var typ pulumiProperty
+	if err := json.Unmarshal(raw, &typ); err != nil {
+		return obj, err
+	}
+	if typ.Type == "" && typ.Ref == "" && typ.OneOf == nil {
+		return pulumiObject{}, nil
+	}
+	return pulumiObject{map[string]pulumiProperty{"return": typ}, []string{"return"}}, nil
+}
+
 type pulumiProperty struct {
-	Type                 string          `json:"type"`
-	Ref                  string          `json:"$ref"`
-	Items                *pulumiProperty `json:"items"`
-	AdditionalProperties *pulumiProperty `json:"additionalProperties"`
+	Type                 string           `json:"type"`
+	Ref                  string           `json:"$ref"`
+	Items                *pulumiProperty  `json:"items"`
+	AdditionalProperties *pulumiProperty  `json:"additionalProperties"`
+	OneOf                []pulumiProperty `json:"oneOf"`
+	// Plain values are not wrapped in Input or Output in the SDKs.
+	Plain                bool `json:"plain"`
+	Secret               bool `json:"secret"`
+	ReplaceOnChanges     bool `json:"replaceOnChanges"`
+	WillReplaceOnChanges bool `json:"willReplaceOnChanges"`
 }
 
 type pulumiObject struct {
@@ -74,8 +105,12 @@ type pulumiResource struct {
 
 type pulumiType struct {
 	pulumiObject
-	Type string            `json:"type"`
-	Enum []json.RawMessage `json:"enum"`
+	Type string `json:"type"`
+	// The SDKs name each value; its description does not count.
+	Enum []struct {
+		Name  string          `json:"name"`
+		Value json.RawMessage `json:"value"`
+	} `json:"enum"`
 }
 
 const typeRef = "#/types/"
@@ -97,37 +132,51 @@ func (l *pulumiLoader) object(in, out pulumiObject) map[string]Field {
 	return f
 }
 
+// add reads the property name from the inputs and the outputs on their own,
+// so that a change to either side counts.
 func (l *pulumiLoader) add(f map[string]Field, prefix string, in, out pulumiObject, seen []string) {
 	for _, name := range union(in.Properties, out.Properties) {
 		path := join(prefix, name)
 		field := Field{Input: need(in, name), Output: need(out, name)}
-		prop, ok := out.Properties[name]
-		if !ok {
-			prop = in.Properties[name]
-		}
-		typ, ref, err := l.typeOf(prop)
-		if err != nil {
-			l.fail(fmt.Errorf("%s: %w", path, err))
-			return
-		}
-		field.Type = typ
-		f[path] = field
-		if ref == "" {
-			continue
-		}
-		if slices.Contains(seen, ref) {
-			l.fail(fmt.Errorf("%s: type %s contains itself", path, ref))
-			return
-		}
-		nested := l.types[ref].pulumiObject
+		var types []string
 		var nestedIn, nestedOut pulumiObject
-		if field.Input != None {
-			nestedIn = nested
+		refs := seen
+		for _, side := range []struct {
+			obj    pulumiObject
+			nested *pulumiObject
+		}{{in, &nestedIn}, {out, &nestedOut}} {
+			prop, ok := side.obj.Properties[name]
+			if !ok {
+				continue
+			}
+			typ, ref, err := l.typeOf(prop)
+			if err != nil {
+				l.fail(fmt.Errorf("%s: %w", path, err))
+				return
+			}
+			types = append(types, typ)
+			field.Sensitive = field.Sensitive || prop.Secret
+			field.Replaces = field.Replaces || prop.ReplaceOnChanges || prop.WillReplaceOnChanges
+			if ref == "" {
+				continue
+			}
+			if slices.Contains(seen, ref) {
+				l.fail(fmt.Errorf("%s: type %s contains itself", path, ref))
+				return
+			}
+			*side.nested = l.types[ref].pulumiObject
+			if !slices.Contains(refs, ref) {
+				refs = append(slices.Clip(refs), ref)
+			}
 		}
-		if field.Output != None {
-			nestedOut = nested
+		field.Type = types[0]
+		if len(types) == 2 && types[0] != types[1] {
+			field.Type = "input " + types[0] + ", output " + types[1]
 		}
-		l.add(f, path, nestedIn, nestedOut, append(seen, ref))
+		f[path] = field
+		if nestedIn.Properties != nil || nestedOut.Properties != nil {
+			l.add(f, path, nestedIn, nestedOut, refs)
+		}
 	}
 }
 
@@ -149,7 +198,28 @@ func need(obj pulumiObject, name string) Need {
 // typeOf names the type of p and, when it holds an object type, returns that
 // type's token, whose properties become fields of their own.
 func (l *pulumiLoader) typeOf(p pulumiProperty) (string, string, error) {
+	typ, ref, err := l.baseTypeOf(p)
+	if p.Plain {
+		typ = "plain " + typ
+	}
+	return typ, ref, err
+}
+
+func (l *pulumiLoader) baseTypeOf(p pulumiProperty) (string, string, error) {
 	switch {
+	case p.OneOf != nil:
+		alternatives := make([]string, len(p.OneOf))
+		for i, alt := range p.OneOf {
+			typ, ref, err := l.typeOf(alt)
+			if err != nil {
+				return "", "", err
+			}
+			if ref != "" {
+				return "", "", fmt.Errorf("a union of object types, which the comparison does not support")
+			}
+			alternatives[i] = typ
+		}
+		return strings.TrimSpace(p.Type + " oneOf(" + strings.Join(alternatives, " | ") + ")"), "", nil
 	case p.Ref != "" && strings.HasPrefix(p.Ref, typeRef):
 		token := strings.TrimPrefix(p.Ref, typeRef)
 		t, ok := l.types[token]
@@ -159,10 +229,13 @@ func (l *pulumiLoader) typeOf(p pulumiProperty) (string, string, error) {
 		case t.Enum != nil:
 			values := make([]string, len(t.Enum))
 			for i, v := range t.Enum {
-				values[i] = string(v)
+				values[i] = string(v.Value)
+				if v.Name != "" {
+					values[i] = v.Name + "=" + values[i]
+				}
 			}
 			slices.Sort(values)
-			return "enum(" + strings.Join(values, ", ") + ")", "", nil
+			return "enum " + t.Type + "(" + strings.Join(values, ", ") + ")", "", nil
 		}
 		return "object", token, nil
 	case p.Ref != "":
