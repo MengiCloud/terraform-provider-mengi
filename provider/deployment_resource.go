@@ -28,7 +28,8 @@ import (
 	"github.com/MengiCloud/terraform-provider-mengi/internal/client"
 )
 
-// What the waits after a create, an update and a delete are after.
+// What the waits after a create, an update and a delete are after. A
+// deployment scaled to zero replicas is running too: the API reports it so.
 var (
 	deploymentRunning = target{
 		name: "running",
@@ -36,7 +37,9 @@ var (
 			string(client.DeploymentStatusRunning): phaseDone,
 			string(client.DeploymentStatusError):   phaseFailed,
 			string(client.DeploymentStatusFailed):  phaseFailed,
-			string(client.DeploymentStatusStopped): phaseFailed, // suspended
+			// Stopped by the platform over an unpaid balance, whatever its
+			// replicas: it does not run again.
+			string(client.DeploymentStatusStopped): phaseFailed,
 		},
 		gone: phaseFailed,
 	}
@@ -146,11 +149,12 @@ func deploymentResourceSchema() schema.Schema {
 				Validators:  []validator.Int64{int64validator.Between(1, maxPort)},
 			},
 			"replicas": schema.Int64Attribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     int64default.StaticInt64(defaultReplicas),
-				Description: fmt.Sprintf("Number of instances to run; 0 suspends the deployment. Defaults to %d.", defaultReplicas),
-				Validators:  []validator.Int64{int64validator.AtLeast(0)},
+				Optional: true,
+				Computed: true,
+				Default:  int64default.StaticInt64(defaultReplicas),
+				Description: fmt.Sprintf("Number of instances to run. 0 suspends the deployment: it keeps its settings "+
+					"and runs no instance, and its status stays `running`. Defaults to %d.", defaultReplicas),
+				Validators: []validator.Int64{int64validator.AtLeast(0)},
 			},
 			"cpu_request": schema.Float64Attribute{
 				Optional: true,

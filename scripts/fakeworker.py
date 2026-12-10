@@ -4,7 +4,8 @@
 Drives only resources whose name starts with `tfacc-`, through /internal/*
 with the stack's service token, the way the worker does:
 
-  deployment  pending|provisioning -> running   (a name containing "-fail" -> error)
+  deployment  pending|provisioning -> running   (a name containing "-fail" -> error;
+              replicas 0 too: the API reports a deployment scaled to zero as running)
   deployment  deleting -> removed (GET answers 404)
   database    pending|provisioning|updating -> running ; deleting -> removed
 

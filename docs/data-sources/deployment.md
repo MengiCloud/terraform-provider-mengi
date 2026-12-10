@@ -58,7 +58,7 @@ output "url" {
 - `memory_request_mb` (Number) Memory reserved for each instance, in MB. Defaults to 512.
 - `name` (String) Name of the deployment.
 - `organization_id` (String) ID of the organization that owns the deployment: the one that owns its cluster.
-- `replicas` (Number) Number of instances to run; 0 suspends the deployment. Defaults to 1.
+- `replicas` (Number) Number of instances to run. 0 suspends the deployment: it keeps its settings and runs no instance, and its status stays `running`. Defaults to 1.
 - `run_as_uid` (Number) User ID the container runs as. Unset keeps the image's own user.
 - `status` (String) Status of the deployment, such as `running`, `provisioning` or `error`.
 - `storage_size_gb` (Number) Size of the deployment's persistent storage, in GB. Clusters on Hetzner and GCP provision at least 10 GB, and the API refuses a smaller size on them when it is applied.

@@ -78,7 +78,7 @@ resource "mengi_deployment" "web" {
 - `image_update_constraint` (String) Version constraint for the `semver` strategy, such as `~1.0` or `^2.0`.
 - `image_update_strategy` (String) How the image is updated when the registry has a newer one: `disabled`, `semver`, `newest-build`, `digest` or `alphabetical`. Defaults to `disabled`.
 - `memory_request_mb` (Number) Memory reserved for each instance, in MB. Defaults to 512.
-- `replicas` (Number) Number of instances to run; 0 suspends the deployment. Defaults to 1.
+- `replicas` (Number) Number of instances to run. 0 suspends the deployment: it keeps its settings and runs no instance, and its status stays `running`. Defaults to 1.
 - `run_as_uid` (Number) User ID the container runs as. Unset keeps the image's own user.
 - `storage_size_gb` (Number) Size of the deployment's persistent storage, in GB. Clusters on Hetzner and GCP provision at least 10 GB, and the API refuses a smaller size on them when it is applied.
 - `volumes` (Attributes List) Persistent volumes mounted into the container. (see [below for nested schema](#nestedatt--volumes))

@@ -145,3 +145,41 @@ resource "mengi_deployment" "test" {
 		}
 	}
 }
+
+// replicas = 0 suspends a deployment: a create and an update to it succeed
+// with status running, as the API reports a deployment scaled to zero, and
+// the plan after each apply is empty.
+func TestAccDeploymentScaleToZero(t *testing.T) {
+	name := accDeploymentName("")
+	config := func(replicas int) string {
+		return fmt.Sprintf(`
+resource "mengi_deployment" "test" {
+  name         = %q
+  cluster_id   = %q
+  docker_image = "nginx:1.27"
+  replicas     = %d
+}`, name, os.Getenv(envAccClusterID), replicas)
+	}
+	replicasAre := func(want int) resource.TestCheckFunc {
+		return resource.ComposeAggregateTestCheckFunc(
+			resource.TestCheckResourceAttr(deploymentAddress, "replicas", fmt.Sprint(want)),
+			resource.TestCheckResourceAttr(deploymentAddress, "status", "running"),
+			accDeploymentIs(t, deploymentAddress, func(d *client.DeploymentResponse) error {
+				if got, err := d.Replicas.Get(); err != nil || got != want {
+					return fmt.Errorf("the API holds replicas %v (%v); want %d", got, err, want)
+				}
+				return nil
+			}),
+		)
+	}
+	steps := []resource.TestStep{}
+	for _, replicas := range []int{0, 1, 0, 1} {
+		steps = append(steps, resource.TestStep{Config: config(replicas), Check: replicasAre(replicas)})
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckDestroyed(t),
+		Steps:                    steps,
+	})
+}
