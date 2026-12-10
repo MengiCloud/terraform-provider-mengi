@@ -88,6 +88,29 @@ func readCreated[T any](op string, rsp *http.Response, err error, identified fun
 	return &created, nil
 }
 
+// readOK reads the answer to a call whose success is HTTP 200 into T. Any
+// other status is an apiError with the API's explanation; the generated
+// parser fails instead on a 422 whose detail is a message rather than the
+// list of problems the spec documents.
+func readOK[T any](op string, rsp *http.Response, err error) (*T, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rsp.Body.Close() }()
+	body, err := io.ReadAll(rsp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if rsp.StatusCode != http.StatusOK {
+		return nil, apiError(op, rsp.StatusCode, body)
+	}
+	var out T
+	if err := json.Unmarshal(body, &out); err != nil {
+		return nil, fmt.Errorf("%s: the answer cannot be read: %w", op, err)
+	}
+	return &out, nil
+}
+
 // retryable reports whether a failed API call may succeed when repeated: the
 // request or its answer was lost on the way, or the API was briefly unable
 // to answer. Anything else fails at once, so that a wrong api_url or an
