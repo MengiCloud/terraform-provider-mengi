@@ -342,8 +342,8 @@ func (f *fakeDatabase) state() map[string]any {
 	return s
 }
 
-// api answers GET and PATCH of the database. A PATCH answers updating, and
-// the database runs by the next GET.
+// api answers GET, PATCH and DELETE of the database. A PATCH answers
+// updating, and the database runs by the next GET; a DELETE removes it.
 func (f *fakeDatabase) api() *recordingAPI {
 	mux := http.NewServeMux()
 	answer := func(w http.ResponseWriter) {
@@ -352,8 +352,17 @@ func (f *fakeDatabase) api() *recordingAPI {
 			f.t.Error(err)
 		}
 	}
-	mux.HandleFunc("GET /api/v1/databases/"+testDatabaseID, func(w http.ResponseWriter, _ *http.Request) {
+	gone := false
+	mux.HandleFunc("GET /api/v1/databases/"+testDatabaseID, func(w http.ResponseWriter, r *http.Request) {
+		if gone {
+			http.NotFound(w, r)
+			return
+		}
 		answer(w)
+	})
+	mux.HandleFunc("DELETE /api/v1/databases/"+testDatabaseID, func(w http.ResponseWriter, _ *http.Request) {
+		gone = true
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("PATCH /api/v1/databases/"+testDatabaseID, func(w http.ResponseWriter, r *http.Request) {
 		var patch map[string]any
@@ -463,6 +472,24 @@ func TestDatabaseChangeRefusedSaysWhy(t *testing.T) {
 	errs := errorsAt(diags, "")
 	if len(errs) != 1 || !strings.Contains(errs[0], "HTTP 422: "+db.refusal) {
 		t.Errorf("errors %q; want one with the API's reason", errs)
+	}
+}
+
+// Deleting a member of a replication group deletes every member, which the
+// configuration does not hold: a destroy refuses it and deletes nothing.
+func TestDatabaseInReplicationGroupIsNotDeleted(t *testing.T) {
+	db := newFakeDatabase(t, "running")
+	db.fields["tier"] = "replicated"
+	state := db.state()
+	db.fields["replication_group_id"] = testClusterID
+	api := db.api()
+	_, diags := destroyResource(t, api.URL+"/api/v1", "mengi_database", state)
+	errs := errorsAt(diags, "")
+	if len(errs) != 1 || !strings.Contains(errs[0], "replication group") {
+		t.Errorf("errors %q; want one saying the database is in a replication group", errs)
+	}
+	if slices.ContainsFunc(api.all(), func(r string) bool { return strings.HasPrefix(r, "DELETE ") }) {
+		t.Errorf("requests %v; want no delete", api.all())
 	}
 }
 
