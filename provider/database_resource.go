@@ -567,8 +567,14 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	case gone:
 		return
-	case !d.ReplicationGroupId.IsNull() && d.ReplicationGroupId.IsSpecified():
-		// The API deletes every member of the group with any one of them.
+	// The API deletes every member of a replication group with any one of
+	// them, so only a database it says is in none is deleted.
+	case !d.ReplicationGroupId.IsSpecified():
+		resp.Diagnostics.AddError("Cannot delete the database",
+			fmt.Sprintf("The API did not say whether the %s is a member of a replication group, whose members "+
+				"are deleted together. Nothing was deleted.", what))
+		return
+	case !d.ReplicationGroupId.IsNull():
 		resp.Diagnostics.AddError("Database is in a replication group",
 			fmt.Sprintf("The %s is a member of a replication group, and deleting it would delete every member "+
 				"of the group. Nothing was deleted. Delete the group in Mengi Cloud, or remove the database from "+
