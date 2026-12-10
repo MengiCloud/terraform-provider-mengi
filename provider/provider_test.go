@@ -1,6 +1,13 @@
 package provider
 
-import "testing"
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+)
 
 func TestServerURL(t *testing.T) {
 	for in, want := range map[string]string{
@@ -26,5 +33,38 @@ func TestServerURL(t *testing.T) {
 		if got, err := serverURL(in); err == nil {
 			t.Errorf("serverURL(%q) = %q; want an error", in, got)
 		}
+	}
+}
+
+// A redirect is not followed: Go would send the request body, a secret's
+// value included, to wherever it points, and the API key too when it
+// points to the same host name, whatever the port or scheme.
+func TestRedirectsAreNotFollowed(t *testing.T) {
+	var mu sync.Mutex
+	var reached []string
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		reached = append(reached, fmt.Sprintf("%s %s, Authorization %q, body %s", r.Method, r.URL, r.Header.Get("Authorization"), body))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprintf(w, `{"name": "DB_PASSWORD", "key": "DB_PASSWORD", "organization_id": %q}`, testTeamOrgID)
+	}))
+	t.Cleanup(elsewhere.Close)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(api.Close)
+
+	_, diags := createResource(t, api.URL+"/api/v1", "mengi_secret",
+		map[string]any{"name": "DB_PASSWORD", "organization_id": testTeamOrgID, "value": "s3cret"})
+	if len(errorsAt(diags, "")) == 0 {
+		t.Error("create succeeded through the redirect; want an error")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(reached) > 0 {
+		t.Errorf("the redirect's target got %q", reached)
 	}
 }
