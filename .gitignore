@@ -1,0 +1,14 @@
+# Build output
+/terraform-provider-mengi
+/dist/
+/bin/
+
+# Terraform and OpenTofu working files
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+
+# Acceptance test stack state
+/.acc/
