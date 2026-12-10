@@ -5,6 +5,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -52,7 +53,7 @@ func (p *mengiProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp
 		Attributes: map[string]schema.Attribute{
 			"api_url": schema.StringAttribute{
 				Optional:    true,
-				Description: fmt.Sprintf("Base URL of the Mengi Cloud API, ending in %s. Defaults to the %s environment variable, then %s.", apiPathPrefix, envAPIURL, defaultAPIURL),
+				Description: fmt.Sprintf("Base URL of the Mengi Cloud API, ending in %s. It must use https, except on this machine (localhost or a loopback address). Defaults to the %s environment variable, then %s.", apiPathPrefix, envAPIURL, defaultAPIURL),
 			},
 			"api_key": schema.StringAttribute{
 				Optional:    true,
@@ -117,11 +118,26 @@ func serverURL(apiURL string) (string, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return "", fmt.Errorf("%q is not an http(s) URL", apiURL)
 	}
+	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
+		return "", fmt.Errorf("%q must use https: over http the API key crosses the network in plain text", apiURL)
+	}
+	if u.RawQuery != "" || u.Fragment != "" {
+		return "", fmt.Errorf("%q must not have a query or a fragment", apiURL)
+	}
 	if !strings.HasSuffix(u.Path, apiPathPrefix) {
 		return "", fmt.Errorf("%q must end in %s, for example %s", apiURL, apiPathPrefix, defaultAPIURL)
 	}
 	u.Path = strings.TrimSuffix(u.Path, apiPathPrefix)
 	return u.String(), nil
+}
+
+// isLoopback reports whether host is this machine, where http is enough.
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func firstSet(values ...string) string {

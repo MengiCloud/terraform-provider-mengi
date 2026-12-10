@@ -56,4 +56,4 @@ write-only value changes, so raise `value_wo_version` to send a new one.
 ### Optional
 
 - `api_key` (String, Sensitive) API key, created under Settings, API Keys. Defaults to the MENGI_API_KEY environment variable.
-- `api_url` (String) Base URL of the Mengi Cloud API, ending in /api/v1. Defaults to the MENGI_API_URL environment variable, then https://api.mengi.cloud/api/v1.
+- `api_url` (String) Base URL of the Mengi Cloud API, ending in /api/v1. It must use https, except on this machine (localhost or a loopback address). Defaults to the MENGI_API_URL environment variable, then https://api.mengi.cloud/api/v1.
