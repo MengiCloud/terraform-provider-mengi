@@ -73,8 +73,15 @@ func Load(raw []byte) (Surface, error) {
 	switch {
 	case head.Format == format:
 		var s Surface
-		err := json.Unmarshal(raw, &s)
-		return s, err
+		if err := json.Unmarshal(raw, &s); err != nil {
+			return Surface{}, err
+		}
+		// A cut-off file would otherwise read as one whose objects were
+		// all removed.
+		if s.Kind == "" || s.Objects == nil {
+			return Surface{}, fmt.Errorf("a surface without its kind or objects")
+		}
+		return s, nil
 	case head.Format != 0:
 		return Surface{}, fmt.Errorf("surface format %d, want %d", head.Format, format)
 	case head.Name != "":

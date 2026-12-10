@@ -60,7 +60,7 @@ func TestNextVersion(t *testing.T) {
 		{"breaking change", []string{"-last", "v1.2.3", terraformSchema, tfBreaking}, "v2.0.0"},
 		{"breaking change before 1.0", []string{"-last", "v0.4.1", terraformSchema, tfBreaking}, "v0.5.0"},
 		{"the largest change of all pairs", []string{"-last", "v1.2.3",
-			pulumiSchema, pulumiAddition, terraformSchema, tfBreaking}, "v2.0.0"},
+			terraformSchema, tfBreaking, pulumiSchema, pulumiAddition}, "v2.0.0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := nextVersion(t, tc.args...)
@@ -72,7 +72,12 @@ func TestNextVersion(t *testing.T) {
 }
 
 func TestNextVersionRefuses(t *testing.T) {
+	cutOff := filepath.Join(t.TempDir(), "cut-off.json")
+	if err := os.WriteFile(cutOff, []byte(`{"format": 1, "kind": "terraform"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for name, args := range map[string][]string{
+		"a surface without objects":      {"-last", "v1.2.3", terraformSchema, cutOff},
 		"schemas without a last version": {terraformSchema, terraformSchema},
 		"a last version without schemas": {"-last", "v1.2.3"},
 		"an odd number of schemas":       {"-last", "v1.2.3", terraformSchema},
