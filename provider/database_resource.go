@@ -104,7 +104,9 @@ func databaseResourceSchema(ctx context.Context) schema.Schema {
 			"Changing `name`, `cluster_id`, `engine`, `engine_version`, `tier`, `database_name` or " +
 			"`restore_from_database_id` replaces the database, which deletes its data: " +
 			"`lifecycle { prevent_destroy = true }` guards against that. A database whose last change failed " +
-			"(status `error`) gets the change again on the next apply, which retries it. The password is not " +
+			"(status `error`) gets the change again on the next apply, which retries it. Destroying a member of " +
+			"a replication group fails and deletes nothing: the platform would delete the whole group. The " +
+			"password is not " +
 			"part of it: it is in the Kubernetes secret `connection_secret_name` in the cluster, and among the " +
 			"organization's secrets for deployments to reference.",
 		Attributes: map[string]schema.Attribute{
@@ -556,8 +558,24 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	what := fmt.Sprintf("database %q (%s)", state.Name.ValueString(), state.ID.ValueString())
-	if err := deleteDatabase(ctx, r.api, uuid.MustParse(state.ID.ValueString()), what, timeout); err != nil {
+	id := uuid.MustParse(state.ID.ValueString())
+	what := fmt.Sprintf("database %q (%s)", state.Name.ValueString(), id)
+	d, gone, err := getDatabase(ctx, r.api, id)
+	switch {
+	case err != nil:
+		resp.Diagnostics.AddError("Cannot delete the database", err.Error())
+		return
+	case gone:
+		return
+	case !d.ReplicationGroupId.IsNull() && d.ReplicationGroupId.IsSpecified():
+		// The API deletes every member of the group with any one of them.
+		resp.Diagnostics.AddError("Database is in a replication group",
+			fmt.Sprintf("The %s is a member of a replication group, and deleting it would delete every member "+
+				"of the group. Nothing was deleted. Delete the group in Mengi Cloud, or remove the database from "+
+				"the state to stop managing it.", what))
+		return
+	}
+	if err := deleteDatabase(ctx, r.api, id, what, timeout); err != nil {
 		resp.Diagnostics.AddError("Cannot delete the database", err.Error())
 	}
 }
