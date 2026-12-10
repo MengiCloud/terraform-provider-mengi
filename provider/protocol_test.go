@@ -1,0 +1,174 @@
+package provider
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
+)
+
+// These tests drive the provider through the protocol Terraform speaks to
+// it, without Terraform and without the API: what they check is what a user
+// sees in `terraform validate` and in the registry docs.
+
+func protocolServer(t *testing.T) tfprotov6.ProviderServer {
+	t.Helper()
+	server, err := providerserver.NewProtocol6WithError(New("test")())()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server
+}
+
+func providerSchemas(t *testing.T) *tfprotov6.GetProviderSchemaResponse {
+	t.Helper()
+	resp, err := protocolServer(t).GetProviderSchema(context.Background(), &tfprotov6.GetProviderSchemaRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range resp.Diagnostics {
+		t.Errorf("schema diagnostic: %s: %s", d.Summary, d.Detail)
+	}
+	return resp
+}
+
+// TestEveryAttributeIsDescribed guards the registry docs: tfplugindocs
+// writes an attribute without a description as a bare name.
+func TestEveryAttributeIsDescribed(t *testing.T) {
+	resp := providerSchemas(t)
+	schemas := map[string]*tfprotov6.Schema{"provider": resp.Provider}
+	for name, s := range resp.ResourceSchemas {
+		schemas["resource "+name] = s
+	}
+	for name, s := range resp.DataSourceSchemas {
+		schemas["data source "+name] = s
+	}
+	if len(resp.ResourceSchemas) != 2 || len(resp.DataSourceSchemas) != 4 {
+		t.Fatalf("got %d resources and %d data sources; want 2 and 4", len(resp.ResourceSchemas), len(resp.DataSourceSchemas))
+	}
+	for name, s := range schemas {
+		if strings.TrimSpace(s.Block.Description) == "" {
+			t.Errorf("%s has no description", name)
+		}
+		for _, a := range s.Block.Attributes {
+			checkDescribed(t, name+"."+a.Name, a)
+		}
+	}
+}
+
+func checkDescribed(t *testing.T, where string, a *tfprotov6.SchemaAttribute) {
+	if strings.TrimSpace(a.Description) == "" {
+		t.Errorf("%s has no description", where)
+	}
+	if a.NestedType != nil {
+		for _, nested := range a.NestedType.Attributes {
+			checkDescribed(t, where+"."+nested.Name, nested)
+		}
+	}
+}
+
+// validateResource validates a resource configuration the way Terraform
+// does before planning; attributes left out of config are null.
+func validateResource(t *testing.T, typeName string, config map[string]any) []*tfprotov6.Diagnostic {
+	t.Helper()
+	server := protocolServer(t)
+	s := providerSchemas(t).ResourceSchemas[typeName]
+	value := configValue(t, typeName, s.ValueType(), config)
+	resp, err := server.ValidateResourceConfig(context.Background(), &tfprotov6.ValidateResourceConfigRequest{
+		TypeName:           typeName,
+		Config:             dynamicValue(t, s.ValueType(), value),
+		ClientCapabilities: &tfprotov6.ValidateResourceConfigClientCapabilities{WriteOnlyAttributesAllowed: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.Diagnostics
+}
+
+func validateDataSource(t *testing.T, typeName string, config map[string]any) []*tfprotov6.Diagnostic {
+	t.Helper()
+	server := protocolServer(t)
+	s := providerSchemas(t).DataSourceSchemas[typeName]
+	value := configValue(t, typeName, s.ValueType(), config)
+	resp, err := server.ValidateDataResourceConfig(context.Background(), &tfprotov6.ValidateDataResourceConfigRequest{
+		TypeName: typeName,
+		Config:   dynamicValue(t, s.ValueType(), value),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.Diagnostics
+}
+
+func dynamicValue(t *testing.T, typ tftypes.Type, v tftypes.Value) *tfprotov6.DynamicValue {
+	t.Helper()
+	dv, err := tfprotov6.NewDynamicValue(typ, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &dv
+}
+
+// unknown stands for a value not known until apply, such as another
+// resource's computed attribute.
+type unknown struct{}
+
+// configValue builds a configuration of type typ from Go values: string,
+// int, float64, bool, []any, map[string]any, unknown{} or nil (null).
+func configValue(t *testing.T, where string, typ tftypes.Type, v any) tftypes.Value {
+	t.Helper()
+	switch v.(type) {
+	case nil:
+		return tftypes.NewValue(typ, nil)
+	case unknown:
+		return tftypes.NewValue(typ, tftypes.UnknownValue)
+	}
+	switch typ := typ.(type) {
+	case tftypes.Object:
+		given, ok := v.(map[string]any)
+		if !ok {
+			t.Fatalf("%s: want a map[string]any, got %T", where, v)
+		}
+		for name := range given {
+			if _, ok := typ.AttributeTypes[name]; !ok {
+				t.Fatalf("%s has no attribute %q", where, name)
+			}
+		}
+		values := make(map[string]tftypes.Value, len(typ.AttributeTypes))
+		for name, attrType := range typ.AttributeTypes {
+			values[name] = configValue(t, where+"."+name, attrType, given[name])
+		}
+		return tftypes.NewValue(typ, values)
+	case tftypes.List:
+		items, ok := v.([]any)
+		if !ok {
+			t.Fatalf("%s: want a []any, got %T", where, v)
+		}
+		values := make([]tftypes.Value, len(items))
+		for i, item := range items {
+			values[i] = configValue(t, where, typ.ElementType, item)
+		}
+		return tftypes.NewValue(typ, values)
+	}
+	return tftypes.NewValue(typ, v)
+}
+
+// errorsAt returns the summaries of the errors on the attribute name (a
+// top-level one, or an attribute nested anywhere under it); name "" means
+// errors anywhere.
+func errorsAt(diags []*tfprotov6.Diagnostic, name string) []string {
+	var found []string
+	for _, d := range diags {
+		if d.Severity != tfprotov6.DiagnosticSeverityError {
+			continue
+		}
+		if name == "" || (d.Attribute != nil && len(d.Attribute.Steps()) > 0 &&
+			d.Attribute.Steps()[0] == tftypes.AttributeName(name)) {
+			found = append(found, d.Summary+": "+d.Detail)
+		}
+	}
+	return found
+}

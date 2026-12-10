@@ -1,0 +1,97 @@
+package provider
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/hashicorp/terraform-plugin-framework/diag"
+
+	"github.com/MengiCloud/terraform-provider-mengi/internal/client"
+)
+
+// apiClient is the client the provider's Configure handed over; nil before
+// the provider is configured (Terraform validates configurations that way).
+func apiClient(providerData any, diags *diag.Diagnostics) *client.ClientWithResponses {
+	if providerData == nil {
+		return nil
+	}
+	api, ok := providerData.(*client.ClientWithResponses)
+	if !ok {
+		diags.AddError("Unexpected provider data",
+			fmt.Sprintf("Expected *client.ClientWithResponses, got %T. Please report this to the provider developers.", providerData))
+	}
+	return api
+}
+
+// apiError describes a failed API call by its HTTP status and the API's own
+// explanation, which is what a user can act on.
+func apiError(op string, status int, body []byte) error {
+	return &apiStatusError{op: op, status: status, detail: errorDetail(body)}
+}
+
+type apiStatusError struct {
+	op     string
+	status int
+	detail string
+}
+
+func (e *apiStatusError) Error() string {
+	return fmt.Sprintf("%s: HTTP %d: %s", e.op, e.status, e.detail)
+}
+
+// retryable reports whether a failed API call may succeed when repeated: the
+// request or its answer was lost on the way, or the API was briefly unable
+// to answer. A refused request, or an answer the client cannot read, is not.
+func retryable(err error) bool {
+	var status *apiStatusError
+	if errors.As(err, &status) {
+		return status.status >= http.StatusInternalServerError || status.status == http.StatusTooManyRequests
+	}
+	var transport *url.Error
+	return errors.As(err, &transport)
+}
+
+const maxErrorBody = 500
+
+// errorDetail reads the API's error body: {"detail": "..."} for a refused
+// request, {"detail": [{"loc": [...], "msg": "..."}]} for an invalid one.
+func errorDetail(body []byte) string {
+	var e struct {
+		Detail json.RawMessage `json:"detail"`
+	}
+	if json.Unmarshal(body, &e) != nil || len(e.Detail) == 0 {
+		text := strings.TrimSpace(string(body))
+		if len(text) > maxErrorBody {
+			text = text[:maxErrorBody] + "…"
+		}
+		return text
+	}
+	var message string
+	if json.Unmarshal(e.Detail, &message) == nil {
+		return message
+	}
+	var problems []struct {
+		Loc []any  `json:"loc"`
+		Msg string `json:"msg"`
+	}
+	if json.Unmarshal(e.Detail, &problems) == nil && len(problems) > 0 {
+		parts := make([]string, len(problems))
+		for i, p := range problems {
+			loc := p.Loc
+			if len(loc) > 0 && loc[0] == "body" {
+				loc = loc[1:]
+			}
+			names := make([]string, len(loc))
+			for j, l := range loc {
+				names[j] = fmt.Sprint(l)
+			}
+			parts[i] = strings.Join(names, ".") + ": " + p.Msg
+		}
+		return strings.Join(parts, "; ")
+	}
+	return string(e.Detail)
+}
