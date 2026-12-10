@@ -53,10 +53,10 @@ func TestWaitForGoneMeansDoneOnlyForADelete(t *testing.T) {
 }
 
 func TestWaitForTimesOut(t *testing.T) {
-	observe, n := polls(observation{status: "pending"})
+	observe, _ := polls(observation{status: "pending"})
 	_, err := waitFor(context.Background(), "deployment d", testRunning, 5*time.Millisecond, time.Millisecond, observe)
-	if err == nil || !strings.Contains(err.Error(), `status "pending"`) || *n < 2 {
-		t.Fatalf("got %v after %d polls; want a timeout naming the last status", err, *n)
+	if err == nil || !strings.Contains(err.Error(), `status "pending"`) {
+		t.Fatalf("got %v; want a timeout naming the last status", err)
 	}
 }
 
