@@ -581,6 +581,16 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 	latest = c
+	// A change still being applied, from an apply that stopped waiting, is
+	// waited for first: its result decides what this apply sends, and a
+	// change sent now would clear its failure. A failure is queued again.
+	if observedGeneration(c) < generation(c) {
+		if err := wait(generation(c)); err != nil && !errors.As(err, new(*changeFailed)) {
+			fail(err)
+			return
+		}
+		c = latest
+	}
 	// What the cluster runs: the API's values once its changes are settled,
 	// which may be newer than the state's when they were made elsewhere.
 	applied = clusterResourceFromAPI(c, prior.Kubeconfig.ValueString(), &prior)
@@ -613,10 +623,7 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 			return
 		}
 		latest = answer
-	}
-	// The change just sent, or one still being applied from before.
-	if changed || observedGeneration(latest) < generation(latest) {
-		if err := wait(generation(latest)); err != nil {
+		if err := wait(generation(answer)); err != nil {
 			fail(err)
 			return
 		}

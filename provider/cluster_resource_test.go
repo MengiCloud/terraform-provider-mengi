@@ -668,6 +668,24 @@ func TestClusterUpdateWaitsForTheRetryBeforeTheNextChange(t *testing.T) {
 	}
 }
 
+// A change still being applied when an apply starts is waited for first:
+// sending another change would clear its failure, should it fail.
+func TestClusterUpdateWaitsForAPendingChangeBeforeTheNextOne(t *testing.T) {
+	f := newFakeClusterAPI(t, fakeCluster(map[string]any{
+		"server_type": "cx33", "generation": 6, "observed_generation": 5}))
+	f.pendingFailsAt = 2 // the first poll after the apply's read
+	_, diags := updateResource(t, f.URL+"/api/v1", fakeClusterState(nil),
+		fakeClusterState(map[string]any{"server_type": "cx33", "maintenance_hour_utc": 4}))
+	if errs := errorsAt(diags, ""); len(errs) > 0 {
+		t.Fatalf("update: %v", errs)
+	}
+	retry := slices.Index(f.all(), "POST /api/v1/clusters/"+testClusterID+"/server-type/retry")
+	patch := slices.Index(f.all(), "PATCH /api/v1/clusters/"+testClusterID)
+	if retry < 0 || patch < retry {
+		t.Errorf("requests %v; want the failed server type change queued again, then the PATCH", f.all())
+	}
+}
+
 // The settings from before a failed change are the ones the cluster ran
 // with, also when they changed after the state was last refreshed.
 func TestClusterUpdateKeepsSettingsChangedElsewhereWhenTheChangeFails(t *testing.T) {
@@ -760,6 +778,10 @@ type fakeClusterAPI struct {
 	loseChanges       bool
 	failRetryRequests bool // the server type's retry answers 503
 	failRetryJobs     bool // the server type's retry is accepted, then fails
+	// pendingFailsAt, when set, is the GET of the cluster by which the
+	// change pending when the fake starts has failed.
+	pendingFailsAt int
+	reads          int
 	// kubeconfigStatus, when set, is the kubeconfig's answer instead of it.
 	kubeconfigStatus int
 }
@@ -838,6 +860,11 @@ func newFakeClusterAPI(t *testing.T, cluster map[string]any) *fakeClusterAPI {
 	mux.HandleFunc("GET "+path, func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		f.reads++
+		if f.reads == f.pendingFailsAt && f.cluster["observed_generation"] != f.cluster["generation"] {
+			f.cluster["observed_generation"] = f.cluster["generation"]
+			f.cluster["update_error"] = "The node type change could not be completed."
+		}
 		answer(w)
 	})
 	mux.HandleFunc("PATCH "+path, func(w http.ResponseWriter, r *http.Request) {
