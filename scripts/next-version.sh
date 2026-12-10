@@ -27,8 +27,14 @@ if ! cmp -s "$tmp/now.json" provider-schema.json; then
   exit 1
 fi
 
-last=$(git tag --list 'v*' --merged HEAD --no-contains HEAD |
-  grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+# A shallow clone lacks the tags of earlier commits, and would release
+# v0.1.0 again.
+if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
+  echo "This clone is shallow: run git fetch --unshallow --tags and try again" >&2
+  exit 1
+fi
+tags=$(git tag --list 'v*' --merged HEAD --no-contains HEAD)
+last=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1 || true)
 if [ -z "$last" ]; then
   "$tmp/nextversion"
   exit

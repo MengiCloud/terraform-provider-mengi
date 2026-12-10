@@ -116,4 +116,13 @@ func TestNextVersionScript(t *testing.T) {
 	// The highest release counts, and from 1.0 a breaking change is major.
 	git("tag", "v1.4.0", "HEAD~1")
 	next("v2.0.0")
+
+	// A shallow clone has not the tags of earlier commits.
+	shallow := filepath.Join(t.TempDir(), "shallow")
+	git("clone", "-q", "--depth", "1", "file://"+repo, shallow)
+	cmd := exec.Command("scripts/next-version.sh")
+	cmd.Dir = shallow
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "shallow") {
+		t.Errorf("next-version.sh in a shallow clone: %v\n%s; want it refused", err, out)
+	}
 }
