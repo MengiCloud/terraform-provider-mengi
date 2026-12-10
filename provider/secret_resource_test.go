@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -350,6 +351,30 @@ func TestSecretReadNeedsTheSecret(t *testing.T) {
 				t.Errorf("read of a 404: state %v, errors %v; want the resource removed", attrs, errs)
 			}
 		})
+	}
+}
+
+// A create answered with another status than the API's 201, such as a
+// gateway's page, did not reach the API as far as the provider can tell: it
+// fails without deleting a secret of that name, which may be another's.
+func TestSecretCreateNotAcceptedDeletesNothing(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/secrets", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		fmt.Fprint(w, gatewayPage)
+	})
+	mux.HandleFunc("DELETE /api/v1/secrets/{name}", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"status": "deleted", "message": "deleted"}`)
+	})
+	api := newRecordingAPI(t, mux)
+	attrs, diags := createResource(t, api.URL+"/api/v1", "mengi_secret",
+		map[string]any{"name": "DB_PASSWORD", "organization_id": testTeamOrgID, "value": "s3cret"})
+	if errs := errorsAt(diags, ""); len(errs) == 0 || attrs != nil {
+		t.Errorf("create: state %v, errors %v; want an error and no state", attrs, errs)
+	}
+	if got := api.all(); !slices.Equal(got, []string{"POST /api/v1/secrets"}) {
+		t.Errorf("requests %v; want only the create", got)
 	}
 }
 
