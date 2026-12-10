@@ -791,6 +791,16 @@ func TestClusterReadKeepsTheKubeconfigWhenItCannotBeRead(t *testing.T) {
 	}
 }
 
+// A shared cluster is not this resource's: importing one fails rather
+// than plan a replacement that would delete it.
+func TestClusterImportRefusesASharedCluster(t *testing.T) {
+	f := newFakeClusterAPI(t, fakeCluster(map[string]any{"tier": "shared"}))
+	_, diags := readResource(t, f.URL+"/api/v1", "mengi_cluster", map[string]any{"id": testClusterID})
+	if errs := errorsAt(diags, ""); len(errs) != 1 || !strings.Contains(errs[0], "shared") {
+		t.Fatalf("errors %q; want one saying the cluster is shared", errs)
+	}
+}
+
 // fakeClusterAPI answers as the API does for the cluster testClusterID,
 // whose every change a job applies at once: successfully, failing with
 // failChanges, or never with loseChanges.

@@ -525,6 +525,14 @@ func (r *clusterResource) Read(ctx context.Context, req resource.ReadRequest, re
 	applied := &state
 	if state.Name.IsNull() {
 		applied = nil
+		// The tier cannot be configured as shared, so the next plan would
+		// replace, that is delete, the cluster.
+		if c.Tier == client.Shared {
+			resp.Diagnostics.AddError("Cannot import the cluster",
+				fmt.Sprintf("The cluster %q is a shared cluster, which this resource does not manage: "+
+					"it can only be read.", c.Name))
+			return
+		}
 	}
 	read := clusterResourceFromAPI(c, kubeconfig, applied)
 	read.Timeouts = state.Timeouts
