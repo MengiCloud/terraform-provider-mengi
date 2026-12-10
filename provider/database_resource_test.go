@@ -328,6 +328,7 @@ func newFakeDatabase(t *testing.T, status string) *fakeDatabase {
 		"external_host": "203.0.113.10", "backup_enabled": true, "backup_schedule": "0 2 * * *",
 		"backup_retention_days": 14, "connection_host": "db-rw.example", "connection_port": 5432,
 		"connection_secret_name": "db-app", "created_at": "2026-12-10T00:00:00Z", "updated_at": "2026-12-10T00:00:00Z",
+		"replication_group_id": nil,
 	}}
 }
 
@@ -336,7 +337,7 @@ const testDatabaseID = "0b7e3f42-5c1d-4e8a-9f60-2d4c8a1b3e57"
 // state is the resource's state for the database as it is now.
 func (f *fakeDatabase) state() map[string]any {
 	s := maps.Clone(f.fields)
-	for _, apiOnly := range []string{"user_id", "created_at", "updated_at"} {
+	for _, apiOnly := range []string{"user_id", "created_at", "updated_at", "replication_group_id"} {
 		delete(s, apiOnly)
 	}
 	return s
@@ -476,20 +477,37 @@ func TestDatabaseChangeRefusedSaysWhy(t *testing.T) {
 }
 
 // Deleting a member of a replication group deletes every member, which the
-// configuration does not hold: a destroy refuses it and deletes nothing.
+// configuration does not hold: a destroy deletes the database only when the
+// API says it is in no group.
 func TestDatabaseInReplicationGroupIsNotDeleted(t *testing.T) {
-	db := newFakeDatabase(t, "running")
-	db.fields["tier"] = "replicated"
-	state := db.state()
-	db.fields["replication_group_id"] = testClusterID
-	api := db.api()
-	_, diags := destroyResource(t, api.URL+"/api/v1", "mengi_database", state)
-	errs := errorsAt(diags, "")
-	if len(errs) != 1 || !strings.Contains(errs[0], "replication group") {
-		t.Errorf("errors %q; want one saying the database is in a replication group", errs)
+	for name, group := range map[string]func(fields map[string]any){
+		"member":            func(fields map[string]any) { fields["replication_group_id"] = testClusterID },
+		"membership unsaid": func(fields map[string]any) { delete(fields, "replication_group_id") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			db := newFakeDatabase(t, "running")
+			group(db.fields)
+			api := db.api()
+			_, diags := destroyResource(t, api.URL+"/api/v1", "mengi_database", db.state())
+			errs := errorsAt(diags, "")
+			if len(errs) != 1 || !strings.Contains(errs[0], "replication group") {
+				t.Errorf("errors %q; want one about the replication group", errs)
+			}
+			if slices.ContainsFunc(api.all(), func(r string) bool { return strings.HasPrefix(r, "DELETE ") }) {
+				t.Errorf("requests %v; want no delete", api.all())
+			}
+		})
 	}
-	if slices.ContainsFunc(api.all(), func(r string) bool { return strings.HasPrefix(r, "DELETE ") }) {
-		t.Errorf("requests %v; want no delete", api.all())
+}
+
+func TestDatabaseInNoReplicationGroupIsDeleted(t *testing.T) {
+	db := newFakeDatabase(t, "running")
+	api := db.api()
+	if _, diags := destroyResource(t, api.URL+"/api/v1", "mengi_database", db.state()); len(errorsAt(diags, "")) > 0 {
+		t.Fatalf("destroy: %v", errorsAt(diags, ""))
+	}
+	if !slices.Contains(api.all(), "DELETE /api/v1/databases/"+testDatabaseID) {
+		t.Errorf("requests %v; want the delete", api.all())
 	}
 }
 
