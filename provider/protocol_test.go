@@ -226,3 +226,51 @@ func createResource(t *testing.T, apiURL, typeName string, config map[string]any
 	}
 	return attrs, applied.Diagnostics
 }
+
+// importResource imports typeName by id and reads it, as `terraform import`
+// does, with the provider talking to the API at apiURL. It returns the
+// attributes of the state the read saves.
+func importResource(t *testing.T, apiURL, typeName, id string) map[string]tftypes.Value {
+	t.Helper()
+	ctx := context.Background()
+	server := protocolServer(t)
+	schemas := providerSchemas(t)
+	providerType := schemas.Provider.ValueType()
+	configured, err := server.ConfigureProvider(ctx, &tfprotov6.ConfigureProviderRequest{
+		Config: dynamicValue(t, providerType, configValue(t, "provider", providerType,
+			map[string]any{"api_url": apiURL, "api_key": "test-key"})),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := errorsAt(configured.Diagnostics, ""); len(errs) > 0 {
+		t.Fatalf("configure: %v", errs)
+	}
+	imported, err := server.ImportResourceState(ctx, &tfprotov6.ImportResourceStateRequest{TypeName: typeName, ID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := errorsAt(imported.Diagnostics, ""); len(errs) > 0 || len(imported.ImportedResources) != 1 {
+		t.Fatalf("import: %v, %d resources", errs, len(imported.ImportedResources))
+	}
+	read, err := server.ReadResource(ctx, &tfprotov6.ReadResourceRequest{
+		TypeName:     typeName,
+		CurrentState: imported.ImportedResources[0].State,
+		Private:      imported.ImportedResources[0].Private,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := errorsAt(read.Diagnostics, ""); len(errs) > 0 {
+		t.Fatalf("read: %v", errs)
+	}
+	state, err := read.NewState.Unmarshal(schemas.ResourceSchemas[typeName].ValueType())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attrs map[string]tftypes.Value
+	if err := state.As(&attrs); err != nil {
+		t.Fatal(err)
+	}
+	return attrs
+}

@@ -193,6 +193,9 @@ const (
 	testTeamOrgID     = "22222222-2222-4222-8222-222222222222"
 )
 
+// secretsAPIValue is the value of every secret secretsAPI holds.
+const secretsAPIValue = "value held by the fake API"
+
 // secretsAPI is an API whose secret create answers without organization_id,
 // which the spec allows. It records the requests it gets.
 type secretsAPI struct {
@@ -212,6 +215,15 @@ func newSecretsAPI(t *testing.T, organizations http.HandlerFunc) *secretsAPI {
 		fmt.Fprintf(w, `{"name": %q, "key": %q}`, body.Name, body.Name)
 	})
 	mux.HandleFunc("GET /api/v1/organizations", organizations)
+	mux.HandleFunc("GET /api/v1/secrets/{name}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"name": %q, "key": %q, "organization_id": %q}`,
+			r.PathValue("name"), r.PathValue("name"), r.URL.Query().Get("organization_id"))
+	})
+	mux.HandleFunc("GET /api/v1/secrets/{name}/value", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"name": %q, "key": %q, "value": %q}`, r.PathValue("name"), r.PathValue("name"), secretsAPIValue)
+	})
 	mux.HandleFunc("DELETE /api/v1/secrets/{name}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"message": "deleted"}`)
@@ -294,5 +306,24 @@ func TestSecretWhoseOrganizationIsUnknownIsDeleted(t *testing.T) {
 	// the same organization.
 	if !api.got("DELETE /api/v1/secrets/DB_PASSWORD") {
 		t.Errorf("requests %v; want the secret deleted again", api.requests)
+	}
+}
+
+// An imported secret's value stays out of the state: the import cannot tell
+// whether the configuration sets it with value_wo, which the state must
+// never hold. A configuration with value sends it again on the next apply.
+func TestImportedSecretValueIsNotInTheState(t *testing.T) {
+	api := newSecretsAPI(t, listOrganizations)
+	attrs := importResource(t, api.URL+"/api/v1", "mengi_secret", testTeamOrgID+"/DB_PASSWORD")
+	for name, v := range attrs {
+		if strings.Contains(v.String(), secretsAPIValue) {
+			t.Errorf("%s = %s holds the secret's value", name, v)
+		}
+	}
+	if got := stringAttr(t, attrs, "key"); got != "DB_PASSWORD" {
+		t.Errorf("key = %q; want DB_PASSWORD", got)
+	}
+	if got := stringAttr(t, attrs, "organization_id"); got != testTeamOrgID {
+		t.Errorf("organization_id = %q; want %s", got, testTeamOrgID)
 	}
 }
