@@ -1897,7 +1897,7 @@
       "title": "Organization Id"
      },
      "provider": {
-      "description": "Cloud provider: aws, gcp, azure, hetzner, scaleway, thalassa, digitalocean, proxmox",
+      "description": "Cloud provider: aws, gcp, azure, hetzner, scaleway, thalassa, digitalocean",
       "title": "Provider",
       "type": "string"
      }
@@ -2626,17 +2626,6 @@
    },
    "ClusterResponse": {
     "properties": {
-     "argocd_url": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Argocd Url"
-     },
      "autoscaling_enabled": {
       "default": false,
       "title": "Autoscaling Enabled",
@@ -2715,17 +2704,6 @@
       "description": "Counts the accepted changes of the cluster's settings. PATCH /clusters/{id} answers with the generation its change got",
       "title": "Generation",
       "type": "integer"
-     },
-     "git_repo_url": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Git Repo Url"
      },
      "id": {
       "format": "uuid",
@@ -3070,7 +3048,7 @@
    },
    "ClusterUpdate": {
     "additionalProperties": false,
-    "description": "Changes to a cluster's settings, applied as one change (PATCH /clusters/{id}).\n\nSend only the fields to change: an omitted or null field keeps its value,\nexcept dns_credential_id, where null detaches the credential. A field equal\nto the stored value changes nothing. A field the cluster cannot have (e.g.\nworker_hosts on a cluster that is not on Proxmox VE) is refused only when it\ndiffers from the stored value. Fields a cluster cannot change, such as name,\nprovider, region and tier, are refused.",
+    "description": "Changes to a cluster's settings, applied as one change (PATCH /clusters/{id}).\n\nSend only the fields to change: an omitted or null field keeps its value,\nexcept dns_credential_id, where null detaches the credential. A field equal\nto the stored value changes nothing. A field the cluster cannot have is\nrefused only when it differs from the stored value. Fields a cluster cannot\nchange, such as name, provider, region and tier, are refused.",
     "properties": {
      "autoscaling_enabled": {
       "anyOf": [
@@ -3112,18 +3090,6 @@
       ],
       "description": "The validated DNS credential whose domain the cluster manages records in; null detaches it",
       "title": "Dns Credential Id"
-     },
-     "keep_room_for_host_loss": {
-      "anyOf": [
-       {
-        "type": "boolean"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "description": "Proxmox VE: keep room on the other hosts to build the cluster's nodes again if a host is lost",
-      "title": "Keep Room For Host Loss"
      },
      "kubernetes_minor": {
       "anyOf": [
@@ -3191,7 +3157,7 @@
         "type": "null"
        }
       ],
-      "description": "Fewest worker nodes. On Proxmox VE the worker count: set min_nodes and max_nodes both to it",
+      "description": "Fewest worker nodes",
       "title": "Min Nodes"
      },
      "region_locations": {
@@ -3224,22 +3190,6 @@
       ],
       "description": "Machine type of the worker nodes; a change replaces them one at a time",
       "title": "Server Type"
-     },
-     "worker_hosts": {
-      "anyOf": [
-       {
-        "description": "The Proxmox VE nodes the workers run on: each new worker goes to the one with the fewest of them, the first in the list on a tie, and a change of the list spreads the workers over it again in turn. Empty: every node of the Proxmox VE cluster, by name, as it has them when workers are placed. The gateway and the control plane always run on the cluster's region node. Each node that gets workers needs the node image in the import content of image_storage, the workers' storage and the cluster bridge carrying the cluster VLAN",
-        "items": {
-         "type": "string"
-        },
-        "maxItems": 100,
-        "type": "array"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Worker Hosts"
      }
     },
     "title": "ClusterUpdate",
@@ -4070,17 +4020,6 @@
    },
    "DatabaseResponse": {
     "properties": {
-     "argocd_app_name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Argocd App Name"
-     },
      "backup_enabled": {
       "title": "Backup Enabled",
       "type": "boolean"
@@ -4224,17 +4163,6 @@
        }
       ],
       "title": "Fee Exempt Until"
-     },
-     "git_path": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Git Path"
      },
      "id": {
       "format": "uuid",
@@ -4524,7 +4452,7 @@
     "type": "object"
    },
    "DeploymentBackup": {
-    "description": "Summary of one Velero backup of a deployment's namespace.",
+    "description": "Summary of one backup of a deployment's namespace.",
     "properties": {
      "completed_at": {
       "anyOf": [
@@ -5303,17 +5231,6 @@
       ],
       "title": "Failover Health Route"
      },
-     "git_path": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Git Path"
-     },
      "health_checks": {
       "anyOf": [
        {
@@ -6060,10 +5977,6 @@
       "title": "Deployment Id",
       "type": "string"
      },
-     "git_path": {
-      "title": "Git Path",
-      "type": "string"
-     },
      "values_yaml": {
       "title": "Values Yaml",
       "type": "string"
@@ -6071,8 +5984,7 @@
     },
     "required": [
      "deployment_id",
-     "values_yaml",
-     "git_path"
+     "values_yaml"
     ],
     "title": "DeploymentValuesResponse",
     "type": "object"
@@ -6857,36 +6769,6 @@
     "title": "ImageInfo",
     "type": "object"
    },
-   "ImpersonatorInfo": {
-    "properties": {
-     "email": {
-      "title": "Email",
-      "type": "string"
-     },
-     "id": {
-      "format": "uuid",
-      "title": "Id",
-      "type": "string"
-     },
-     "name": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Name"
-     }
-    },
-    "required": [
-     "id",
-     "email"
-    ],
-    "title": "ImpersonatorInfo",
-    "type": "object"
-   },
    "InvitationAcceptResponse": {
     "properties": {
      "created": {
@@ -7465,11 +7347,6 @@
    },
    "LiveStatusResponse": {
     "properties": {
-     "argocd_status": {
-      "additionalProperties": true,
-      "title": "Argocd Status",
-      "type": "object"
-     },
      "db_status": {
       "title": "Db Status",
       "type": "string"
@@ -7508,7 +7385,6 @@
     "required": [
      "deployment_id",
      "db_status",
-     "argocd_status",
      "status_updated"
     ],
     "title": "LiveStatusResponse",
@@ -7781,16 +7657,6 @@
       "format": "uuid",
       "title": "Id",
       "type": "string"
-     },
-     "impersonator": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/ImpersonatorInfo"
-       },
-       {
-        "type": "null"
-       }
-      ]
      },
      "is_active": {
       "title": "Is Active",
@@ -9678,7 +9544,7 @@
     "type": "object"
    },
    "RegistryRepositoryResponse": {
-    "description": "A repository in the user's Harbor project.",
+    "description": "A repository in the organization's registry namespace.",
     "properties": {
      "artifact_count": {
       "title": "Artifact Count",
@@ -9712,7 +9578,7 @@
     "type": "object"
    },
    "RegistryTagResponse": {
-    "description": "A tag on an artifact in a Harbor repository.",
+    "description": "A tag on an artifact in a registry repository.",
     "properties": {
      "artifact_type": {
       "default": "image",
@@ -10238,7 +10104,7 @@
     "type": "object"
    },
    "ServerTypeUpdate": {
-    "description": "Schema for changing a cluster's node machine (server) type in place.\n\nTriggers a Pulumi node-pool replacement to the new type; the cluster\nand its persistent volumes survive. Distinct from `tier`, which is\nimmutable.",
+    "description": "Schema for changing a cluster's node machine (server) type in place.\n\nThe nodes are replaced with nodes of the new type; the cluster and its\npersistent volumes survive. Distinct from `tier`, which is immutable.",
     "properties": {
      "server_type": {
       "maxLength": 50,
@@ -12363,26 +12229,6 @@
     ]
    }
   },
-  "/api/v1/auth/stop-impersonating": {
-   "post": {
-    "description": "Restore the admin's original session cookie after impersonation.",
-    "operationId": "stop_impersonating_api_v1_auth_stop_impersonating_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Stop Impersonating",
-    "tags": [
-     "authentication"
-    ]
-   }
-  },
   "/api/v1/auth/{provider}/callback": {
    "get": {
     "operationId": "oauth_callback_api_v1_auth__provider__callback_get",
@@ -12543,7 +12389,7 @@
   },
   "/api/v1/billing/invoices/{invoice_id}/download": {
    "get": {
-    "description": "Download the MoneyBird invoice PDF.\n\nThe PDF is fetched through the MoneyBird API and streamed to the user.\nThe invoice's public MoneyBird URL is deliberately not used: it requires a\nper-invoice access code that MoneyBird only emails to the billing contact,\nwhich other org members don't have.",
+    "description": "Download an invoice as a PDF.",
     "operationId": "download_invoice_api_v1_billing_invoices__invoice_id__download_get",
     "parameters": [
      {
@@ -12701,7 +12547,7 @@
   },
   "/api/v1/billing/payment-methods": {
    "get": {
-    "description": "Get the active payment method (mandate) from Mollie for the active\nscope: the organization's with ``organization_id``, otherwise the user's.",
+    "description": "Get the active payment method (mandate) from the payment provider for the active\nscope: the organization's with ``organization_id``, otherwise the user's.",
     "operationId": "get_payment_methods_api_v1_billing_payment_methods_get",
     "parameters": [
      {
@@ -12749,7 +12595,7 @@
   },
   "/api/v1/billing/portal": {
    "post": {
-    "description": "Redirect to manage subscription.\nMollie doesn't have a built-in portal like Stripe, so we handle this in our own UI.\nFor now, return our billing management page.",
+    "description": "Get the URL of the page where the user manages their subscription.",
     "operationId": "create_portal_session_api_v1_billing_portal_post",
     "responses": {
      "200": {
@@ -12954,7 +12800,7 @@
   },
   "/api/v1/billing/verify-mandate": {
    "post": {
-    "description": "Verify mandate status by checking pending payments with Mollie.\nCalled when user returns from payment to handle cases where webhook didn't fire.\nWith ``organization_id`` this verifies the organization's mandate (admin+).",
+    "description": "Verify mandate status by checking pending payments with the payment provider.\nCall it when the user returns from the payment page, so the status is current\nwithout waiting for the provider's notification.\nWith ``organization_id`` this verifies the organization's mandate (admin+).",
     "operationId": "verify_mandate_api_v1_billing_verify_mandate_post",
     "parameters": [
      {
@@ -13108,7 +12954,7 @@
     ]
    },
    "post": {
-    "description": "Create a new cloud credential.\n\nCredentials are stored securely in OpenBao, not in our database.\nAfter creation, credentials should be validated using the validate endpoint.\n\nA Proxmox credential may leave out any setting (status ``incomplete``,\nwith ``missing_fields``); every setting given is checked. Its connection is\nthe tunnel block given, even empty: an ``ipsec`` block reserves Mengi's\ninner address and identity at once, for the firewall to be set up before\nthe rest is known. Complete it with PATCH.",
+    "description": "Create a new cloud credential.\n\nCredentials are stored in a dedicated secrets store, not in the database.\nAfter creation, credentials should be validated using the validate endpoint.",
     "operationId": "create_cloud_credential_api_v1_cloud_credentials_post",
     "requestBody": {
      "content": {
@@ -13315,7 +13161,7 @@
   },
   "/api/v1/clusters": {
    "get": {
-    "description": "List all clusters for the current user (excludes management and host clusters).\n\nFor shared tier clusters (vClusters), fetches real-time status from ArgoCD\nto ensure the UI always reflects the actual cluster state.",
+    "description": "List all clusters for the current user.\n\nThe status of a shared tier cluster is read live, so it always reflects\nthe actual cluster state.",
     "operationId": "list_clusters_api_v1_clusters_get",
     "responses": {
      "200": {
@@ -13427,7 +13273,7 @@
   },
   "/api/v1/clusters/estimated-times": {
    "get": {
-    "description": "Get estimated cluster creation times based on historical data.\n\nFor shared tier, also returns whether a host cluster is available\nwhich significantly affects creation time.",
+    "description": "Get estimated cluster creation times based on historical data.\n\nFor shared tier, also returns whether shared capacity is ready, which\nsignificantly shortens creation.",
     "operationId": "get_estimated_creation_times_api_v1_clusters_estimated_times_get",
     "parameters": [
      {
@@ -13486,7 +13332,7 @@
   },
   "/api/v1/clusters/import": {
    "post": {
-    "description": "Import an existing Kubernetes cluster into Mengi Cloud.\n\nRuns preflight first and refuses the import if any error-severity\nconflicts are detected. Setting ``override_preflight=true`` lets an\nadmin force the import; every override is logged with the user id.",
+    "description": "Import an existing Kubernetes cluster into Mengi Cloud.\n\nRuns preflight first and refuses the import if any error-severity\nconflicts are detected. Setting ``override_preflight=true`` imports it\nanyway; every override is logged with the user id.",
     "operationId": "import_cluster_api_v1_clusters_import_post",
     "requestBody": {
      "content": {
@@ -13760,7 +13606,7 @@
   },
   "/api/v1/clusters/{cluster_id}/autoscaling": {
    "patch": {
-    "description": "Update autoscaling configuration for a cluster.\n\nThis endpoint allows enabling/disabling autoscaling and adjusting\nmin/max node counts. Changes take effect on the next scaling event.\n\nNote: For vClusters (shared tier), autoscaling is managed at the\nhost cluster level, not per-vCluster.",
+    "description": "Update autoscaling configuration for a cluster.\n\nThis endpoint allows enabling/disabling autoscaling and adjusting\nmin/max node counts. Changes take effect on the next scaling event.\n\nNote: shared tier clusters are scaled by the platform, not per cluster.",
     "operationId": "update_cluster_autoscaling_api_v1_clusters__cluster_id__autoscaling_patch",
     "parameters": [
      {
@@ -13868,7 +13714,7 @@
   },
   "/api/v1/clusters/{cluster_id}/component-bundle": {
    "patch": {
-    "description": "Update the component bundle channel for a cluster.\n\nThe component bundle determines which version of cluster components\n(cert-manager, traefik, etc.) are deployed via ArgoCD ApplicationSets.\n\nValid values:\n- 'stable': the platform-blessed release (recommended)\n- 'latest': always the newest component versions\n\nThe change is applied by re-stamping the cluster's registration; it\ntakes effect within a few minutes.",
+    "description": "Update the component bundle channel for a cluster.\n\nThe component bundle determines which versions of the platform's\ncomponents (ingress, certificates, monitoring) the cluster runs.\n\nValid values:\n- 'stable': the platform-blessed release (recommended)\n- 'latest': always the newest component versions\n\nThe change takes effect within a few minutes.",
     "operationId": "update_cluster_component_bundle_api_v1_clusters__cluster_id__component_bundle_patch",
     "parameters": [
      {
@@ -14016,7 +13862,7 @@
   },
   "/api/v1/clusters/{cluster_id}/kubeconfig": {
    "get": {
-    "description": "Download the kubeconfig for a cluster the user administers.\n\nHands out full cluster access, so org clusters require the ADMIN role\n(same gate as autoscaling changes). Management clusters are only\ndownloadable through the platform-admin endpoint.",
+    "description": "Download the kubeconfig for a cluster the user administers.\n\nHands out full cluster access, so org clusters require the ADMIN role\n(same gate as autoscaling changes).",
     "operationId": "download_cluster_kubeconfig_api_v1_clusters__cluster_id__kubeconfig_get",
     "parameters": [
      {
@@ -14154,7 +14000,7 @@
   },
   "/api/v1/clusters/{cluster_id}/metrics": {
    "get": {
-    "description": "Get real-time metrics for a cluster including node status, resource usage,\nworkloads, and cost information.\n\nWorks for both dedicated clusters and vClusters.",
+    "description": "Get real-time metrics for a cluster including node status, resource usage,\nworkloads, and cost information.\n\nWorks for both dedicated and shared tier clusters.",
     "operationId": "get_cluster_metrics_api_v1_clusters__cluster_id__metrics_get",
     "parameters": [
      {
@@ -14922,7 +14768,7 @@
   },
   "/api/v1/clusters/{cluster_id}/observability/logs/query": {
    "get": {
-    "description": "Execute an instant LogQL query against Loki.",
+    "description": "Execute an instant LogQL query against the cluster's logs.",
     "operationId": "query_logs_api_v1_clusters__cluster_id__observability_logs_query_get",
     "parameters": [
      {
@@ -15009,7 +14855,7 @@
   },
   "/api/v1/clusters/{cluster_id}/observability/logs/query_range": {
    "get": {
-    "description": "Execute a range LogQL query against Loki.",
+    "description": "Execute a range LogQL query against the cluster's logs.",
     "operationId": "query_logs_range_api_v1_clusters__cluster_id__observability_logs_query_range_get",
     "parameters": [
      {
@@ -15197,7 +15043,7 @@
   },
   "/api/v1/clusters/{cluster_id}/observability/metrics/query": {
    "get": {
-    "description": "Execute an instant PromQL query against Mimir.",
+    "description": "Execute an instant PromQL query against the cluster's metrics.",
     "operationId": "query_metrics_api_v1_clusters__cluster_id__observability_metrics_query_get",
     "parameters": [
      {
@@ -15270,7 +15116,7 @@
   },
   "/api/v1/clusters/{cluster_id}/observability/metrics/query_range": {
    "get": {
-    "description": "Execute a range PromQL query against Mimir.",
+    "description": "Execute a range PromQL query against the cluster's metrics.",
     "operationId": "query_metrics_range_api_v1_clusters__cluster_id__observability_metrics_query_range_get",
     "parameters": [
      {
@@ -15359,7 +15205,7 @@
   },
   "/api/v1/clusters/{cluster_id}/region-locations": {
    "patch": {
-    "description": "Update multi-region locations for a Hetzner production cluster.\n\nChanges which eu-central datacenters worker nodes are distributed across.\nThis triggers a Pulumi update that may recreate servers in new locations.",
+    "description": "Update multi-region locations for a Hetzner production cluster.\n\nChanges which eu-central datacenters worker nodes are distributed across.\nServers may be recreated in the new locations.",
     "operationId": "update_cluster_region_locations_api_v1_clusters__cluster_id__region_locations_patch",
     "parameters": [
      {
@@ -15555,7 +15401,7 @@
   },
   "/api/v1/clusters/{cluster_id}/server-type": {
    "patch": {
-    "description": "Change a cluster's node machine (server) type in place.\n\nThe worker adds a node pool of the requested type next to the current\none, cordons and drains the old nodes one at a time, then removes the\nold pool. The cluster's control plane and persistent volumes survive and\nworkloads move gradually rather than all at once. This is distinct from\n`tier`, which is immutable and cannot be changed without recreating the\ncluster.",
+    "description": "Change a cluster's node machine (server) type in place.\n\nMengi adds a node pool of the requested type next to the current\none, cordons and drains the old nodes one at a time, then removes the\nold pool. The cluster's control plane and persistent volumes survive and\nworkloads move gradually rather than all at once. This is distinct from\n`tier`, which is immutable and cannot be changed without recreating the\ncluster.",
     "operationId": "update_cluster_server_type_api_v1_clusters__cluster_id__server_type_patch",
     "parameters": [
      {
@@ -15609,7 +15455,7 @@
   },
   "/api/v1/clusters/{cluster_id}/server-type/retry": {
    "post": {
-    "description": "Resume a node-type change that did not complete.\n\nRe-queues the rollover for the cluster's current server type. The\nworker works out which nodes are still on the old type from the nodes\nthemselves and keeps any replacement nodes that already came up, so a\nretry continues where the previous attempt stopped.",
+    "description": "Resume a node-type change that did not complete.\n\nStarts the rollover to the cluster's current server type again. It\nworks out which nodes are still on the old type from the nodes\nthemselves and keeps any replacement nodes that already came up, so a\nretry continues where the previous attempt stopped.",
     "operationId": "retry_cluster_server_type_api_v1_clusters__cluster_id__server_type_retry_post",
     "parameters": [
      {
@@ -16025,7 +15871,7 @@
   },
   "/api/v1/clusters/{cluster_id}/workloads/discover": {
    "get": {
-    "description": "Discover running workloads in a cluster.\n\nScans the cluster for Helm releases and K8s workloads (Deployments,\nStatefulSets, DaemonSets) and returns them for import selection.\nUsers may only scan imported clusters; the service principal (worker)\nmay scan any cluster, e.g. a migration target after a Velero restore.",
+    "description": "Discover running workloads in a cluster.\n\nScans the cluster for Helm releases and K8s workloads (Deployments,\nStatefulSets, DaemonSets) and returns them for import selection.\nOnly imported clusters can be scanned.",
     "operationId": "discover_cluster_workloads_api_v1_clusters__cluster_id__workloads_discover_get",
     "parameters": [
      {
@@ -16979,7 +16825,7 @@
   },
   "/api/v1/deployments/app-hosting": {
    "post": {
-    "description": "Create a deployment on App Hosting infrastructure.\n\nEach App Hosting deployment gets its own vCluster running on the shared\nhost cluster infrastructure. This provides isolated Kubernetes environments\nwith minimal resource overhead.\n\nThis will:\n1. Pick the best available location for the geographic region\n2. Create a vCluster (tier=SHARED) for this deployment\n3. Trigger app-hosting job to provision vCluster + deploy the app",
+    "description": "Create a deployment on App Hosting infrastructure.\n\nEach App Hosting deployment gets its own isolated Kubernetes cluster on\nshared infrastructure, with minimal resource overhead.\n\nThis will:\n1. Pick the best available location for the geographic region\n2. Create a shared tier cluster (tier=SHARED) for this deployment\n3. Provision that cluster and deploy the app on it",
     "operationId": "create_app_hosting_deployment_api_v1_deployments_app_hosting_post",
     "requestBody": {
      "content": {
@@ -17021,7 +16867,7 @@
   },
   "/api/v1/deployments/app-hosting/availability": {
    "get": {
-    "description": "Check if App Hosting is available for the given provider/region.\n\nApp Hosting deployments run on vClusters which require a host cluster.\nThis endpoint checks if a host cluster exists and is ready.",
+    "description": "Check if App Hosting is available for the given provider/region.\n\nApp Hosting needs shared capacity in the region: this checks that it\nexists and is ready.",
     "operationId": "check_app_hosting_availability_api_v1_deployments_app_hosting_availability_get",
     "parameters": [
      {
@@ -17121,7 +16967,7 @@
   },
   "/api/v1/deployments/app-hosting/kubernetes-versions": {
    "get": {
-    "description": "Get supported Kubernetes (k3s) versions for App Hosting shared clusters.\n\nFetches versions from GitHub releases (k3s-io/k3s) with caching.",
+    "description": "Get the Kubernetes versions App Hosting clusters can run.",
     "operationId": "get_app_hosting_kubernetes_versions_api_v1_deployments_app_hosting_kubernetes_versions_get",
     "responses": {
      "200": {
@@ -17201,7 +17047,7 @@
   },
   "/api/v1/deployments/import": {
    "post": {
-    "description": "Import discovered workloads as Mengi deployments.\n\nCreates Deployment records and pushes values to Git with autoSync=false,\nso ArgoCD creates Applications but does not sync them automatically.\nUsers may only import into imported clusters; the service principal\n(worker) may import into any cluster \u2014 used after a namespace migration\nto adopt the restored workloads. Service-created deployments are owned\nby the cluster owner.",
+    "description": "Import discovered workloads as Mengi deployments.\n\nCreates a deployment for each workload, without changing what runs on\nthe cluster: its configuration is not applied automatically. Workloads\ncan only be imported into imported clusters.",
     "operationId": "import_workloads_api_v1_deployments_import_post",
     "parameters": [
      {
@@ -17339,7 +17185,7 @@
   },
   "/api/v1/deployments/{deployment_id}": {
    "delete": {
-    "description": "Delete a deployment.\n\nDeletion is asynchronous: this marks the deployment as ``deleting`` and\nreturns immediately, while the worker removes the resources from the\ncluster and then drops the record. Until then the deployment stays\nlisted with status ``deleting``. Deployments in that state do not block\ndeleting their cluster.",
+    "description": "Delete a deployment.\n\nDeletion is asynchronous: this marks the deployment as ``deleting`` and\nreturns immediately, while Mengi removes the resources from the\ncluster and then drops the record. Until then the deployment stays\nlisted with status ``deleting``. Deployments in that state do not block\ndeleting their cluster.",
     "operationId": "delete_deployment_api_v1_deployments__deployment_id__delete",
     "parameters": [
      {
@@ -17415,7 +17261,7 @@
     ]
    },
    "patch": {
-    "description": "Update a deployment's configuration.\n\nChanges will regenerate the values.yaml and queue a worker job to sync to Git,\ntriggering ArgoCD to redeploy with the new configuration.\n\nService principal (X-Service-Token) may update any deployment \u2014 internal\ntooling uses this same public endpoint per the dogfood principle (e.g.\nops migrations of env secret_refs).",
+    "description": "Update a deployment's configuration.\n\nChanges regenerate the deployment's values.yaml and redeploy it with the\nnew configuration.",
     "operationId": "update_deployment_api_v1_deployments__deployment_id__patch",
     "parameters": [
      {
@@ -17553,7 +17399,7 @@
   },
   "/api/v1/deployments/{deployment_id}/backups/{backup_name}/restore": {
    "post": {
-    "description": "Overwrite this deployment with a completed backup.\n\nA safety backup of the current state is taken first. Then the\ndeployment's volumes and its Kubernetes objects that git does not own are\nreplaced with the backup's; its configuration (image, environment,\nreplicas) stays as it is now. The deployment is down while the restore\nruns; a failed restore rolls back to the safety backup. Dedicated clusters\nonly. Requires org ADMIN on the deployment. Progress:\nGET /deployments/{id}/restores.",
+    "description": "Overwrite this deployment with a completed backup.\n\nA safety backup of the current state is taken first. Then the\ndeployment's volumes and the Kubernetes objects its configuration does not\ndefine are replaced with the backup's; its configuration (image, environment,\nreplicas) stays as it is now. The deployment is down while the restore\nruns; a failed restore rolls back to the safety backup. Dedicated clusters\nonly. Requires org ADMIN on the deployment. Progress:\nGET /deployments/{id}/restores.",
     "operationId": "restore_backup_api_v1_deployments__deployment_id__backups__backup_name__restore_post",
     "parameters": [
      {
@@ -17606,7 +17452,7 @@
   },
   "/api/v1/deployments/{deployment_id}/live-status": {
    "get": {
-    "description": "Get real-time ArgoCD status for a deployment.\n\nThis endpoint queries ArgoCD directly for the current application status,\nwhich is more up-to-date than the database status. If the ArgoCD status\ndiffers from the database, it will update the database accordingly.\n\nUse cases:\n- Checking status during PROVISIONING without waiting for hourly sync\n- Getting immediate feedback after deployment changes\n- Debugging deployment issues with real ArgoCD status\n\nReturns:\n    LiveStatusResponse with both DB status and live ArgoCD status",
+    "description": "Get a deployment's status, read live from its cluster.\n\nThis is more up to date than the status stored with the deployment, and\nupdates that status when it differs.\n\nUse cases:\n- Checking status during PROVISIONING without waiting for the hourly refresh\n- Getting immediate feedback after deployment changes",
     "operationId": "get_live_deployment_status_api_v1_deployments__deployment_id__live_status_get",
     "parameters": [
      {
@@ -17650,7 +17496,7 @@
   },
   "/api/v1/deployments/{deployment_id}/promote": {
    "post": {
-    "description": "Promote/migrate a deployment to another cluster.\n\nThis copies the deployment configuration to a new cluster without\nmigrating any state or persistent data. The new deployment will\nstart fresh on the target cluster.\n\nThe promotion is performed asynchronously by the worker. The new\ndeployment is created with PROMOTING status and will transition\nto RUNNING when complete.\n\nUse cases:\n- Shared vCluster \u2192 Dedicated cluster (scaling up)\n- Dedicated cluster \u2192 Dedicated cluster (region/provider change)\n- Dedicated cluster \u2192 Shared vCluster (scaling down for cost savings)",
+    "description": "Promote/migrate a deployment to another cluster.\n\nThis copies the deployment configuration to a new cluster without\nmigrating any state or persistent data. The new deployment will\nstart fresh on the target cluster.\n\nThe promotion runs asynchronously. The new\ndeployment is created with PROMOTING status and will transition\nto RUNNING when complete.\n\nUse cases:\n- Shared tier cluster \u2192 Dedicated cluster (scaling up)\n- Dedicated cluster \u2192 Dedicated cluster (region/provider change)\n- Dedicated cluster \u2192 Shared tier cluster (scaling down for cost savings)",
     "operationId": "promote_deployment_api_v1_deployments__deployment_id__promote_post",
     "parameters": [
      {
@@ -17877,7 +17723,7 @@
     ]
    },
    "post": {
-    "description": "Create a new DNS credential.\n\nCredentials are stored securely in OpenBao, not in our database.\nAfter creation, credentials should be validated using the validate endpoint.",
+    "description": "Create a new DNS credential.\n\nCredentials are stored in a dedicated secrets store, not in the database.\nAfter creation, credentials should be validated using the validate endpoint.",
     "operationId": "create_dns_credential_api_v1_dns_credentials_post",
     "requestBody": {
      "content": {
@@ -18018,7 +17864,7 @@
   },
   "/api/v1/dns-credentials/{credential_id}/validate": {
    "post": {
-    "description": "Validate a DNS credential by testing it against the Bunny.net API.\n\nThis fetches the list of DNS zones to verify the credentials work.",
+    "description": "Validate a DNS credential by testing it against its DNS provider's API.\n\nThis fetches the list of DNS zones to verify the credentials work.",
     "operationId": "validate_dns_credential_api_v1_dns_credentials__credential_id__validate_post",
     "parameters": [
      {
@@ -18439,7 +18285,7 @@
   },
   "/api/v1/migrations/{migration_id}": {
    "delete": {
-    "description": "Cancel a running migration, or delete a finished one.\n\nWhile a migration is in progress the worker observes the cancelled\nstatus between orchestration steps and aborts, cleaning up Velero from\nboth clusters. Once it has completed, failed or been cancelled, the\nrecord (with its run history) is removed; the migrated resources on the\ntarget cluster are left in place.",
+    "description": "Cancel a running migration, or delete a finished one.\n\nA migration in progress stops at its next step and cleans up what it\ninstalled on both clusters. Once it has completed, failed or been\ncancelled, the record (with its run history) is removed; the migrated\nresources on the target cluster are left in place.",
     "operationId": "cancel_migration_api_v1_migrations__migration_id__delete",
     "parameters": [
      {
@@ -18524,7 +18370,7 @@
   },
   "/api/v1/migrations/{migration_id}/resync": {
    "post": {
-    "description": "Re-run a completed or failed migration to refresh the target from the source.\n\nThe worker clears the previously restored copy on the target namespace\nand restores a fresh backup of the current source state. Data on the\ntarget copy is replaced. For a failed migration this is the retry path.",
+    "description": "Re-run a completed or failed migration to refresh the target from the source.\n\nMengi clears the previously restored copy on the target namespace\nand restores a fresh backup of the current source state. Data on the\ntarget copy is replaced. For a failed migration this is the retry path.",
     "operationId": "resync_migration_api_v1_migrations__migration_id__resync_post",
     "parameters": [
      {
@@ -18568,7 +18414,7 @@
   },
   "/api/v1/migrations/{migration_id}/resync-schedule": {
    "put": {
-    "description": "Set or clear the automatic re-sync schedule for a migration.\n\nThe worker re-runs the migration whenever the interval has elapsed\nsince its last run, as long as it is in completed state.",
+    "description": "Set or clear the automatic re-sync schedule for a migration.\n\nMengi re-runs the migration whenever the interval has elapsed\nsince its last run, as long as it is in completed state.",
     "operationId": "set_resync_schedule_api_v1_migrations__migration_id__resync_schedule_put",
     "parameters": [
      {
@@ -19243,7 +19089,7 @@
   },
   "/api/v1/organizations/{slug}": {
    "delete": {
-    "description": "Delete an organization (owner only).\n\nRefuses while the organization still owns clusters, deployments, databases\nor secrets, and while it has an unpaid balance or a payment being collected\n(platform admins can pass ?force=true to write the balance off). Its cloud\nand DNS credentials are deleted with it, secrets included.",
+    "description": "Delete an organization (owner only).\n\nRefuses while the organization still owns clusters, deployments, databases\nor secrets, and while it has an unpaid balance or a payment being collected.\nIts cloud and DNS credentials are deleted with it, secrets included.",
     "operationId": "delete_organization_api_v1_organizations__slug__delete",
     "parameters": [
      {
@@ -19253,18 +19099,6 @@
       "schema": {
        "title": "Slug",
        "type": "string"
-      }
-     },
-     {
-      "description": "Platform admins only: delete despite a billing hold (the unpaid balance is written off)",
-      "in": "query",
-      "name": "force",
-      "required": false,
-      "schema": {
-       "default": false,
-       "description": "Platform admins only: delete despite a billing hold (the unpaid balance is written off)",
-       "title": "Force",
-       "type": "boolean"
       }
      }
     ],
@@ -19881,7 +19715,7 @@
   },
   "/api/v1/providers/{provider}/regions": {
    "get": {
-    "description": "Get available regions for a cloud provider.\nFor Hetzner, optionally check real-time availability with check_availability=true.\nRegions disabled by admins are shown but marked as unavailable with a reason.",
+    "description": "Get available regions for a cloud provider.\nFor Hetzner, optionally check real-time availability with check_availability=true.\nRegions Mengi has switched off are shown but marked as unavailable with a reason.",
     "operationId": "get_provider_regions_api_v1_providers__provider__regions_get",
     "parameters": [
      {
@@ -20050,7 +19884,7 @@
   },
   "/api/v1/registry/credentials": {
    "delete": {
-    "description": "Revoke and delete the organization's registry credentials.\n\nThis will:\n- Revoke the robot account in Harbor\n- Mark the credential as inactive",
+    "description": "Revoke and delete the organization's registry credentials.\n\nThis will:\n- Revoke the registry account\n- Mark the credential as inactive",
     "operationId": "delete_registry_credentials_api_v1_registry_credentials_delete",
     "parameters": [
      {
@@ -20146,7 +19980,7 @@
     ]
    },
    "post": {
-    "description": "Generate new registry credentials for the active organization.\n\nCreates a Harbor project and robot account. The robot secret is only\nreturned once - save it immediately!",
+    "description": "Generate new registry credentials for the active organization.\n\nCreates the organization's registry namespace and an account for it.\nThe password is only returned once - save it immediately!",
     "operationId": "create_registry_credentials_api_v1_registry_credentials_post",
     "parameters": [
      {
@@ -20197,7 +20031,7 @@
   },
   "/api/v1/registry/credentials/regenerate": {
    "post": {
-    "description": "Regenerate the organization's registry credentials.\n\nThis will revoke the existing robot account and create a new one.\nThe new robot secret is only returned once - save it immediately!",
+    "description": "Regenerate the organization's registry credentials.\n\nThis will revoke the existing registry account and create a new one.\nThe new password is only returned once - save it immediately!",
     "operationId": "regenerate_registry_credentials_api_v1_registry_credentials_regenerate_post",
     "parameters": [
      {
@@ -20248,7 +20082,7 @@
   },
   "/api/v1/registry/images": {
    "get": {
-    "description": "List repositories (images and Helm charts) in the organization's Harbor\nregistry project. Each entry carries its artifact_type.\n\nReturns an empty list if the organization has no registry credentials.",
+    "description": "List repositories (images and Helm charts) in the organization's\nregistry namespace. Each entry carries its artifact_type.\n\nReturns an empty list if the organization has no registry credentials.",
     "operationId": "list_registry_images_api_v1_registry_images_get",
     "parameters": [
      {
@@ -20303,7 +20137,7 @@
   },
   "/api/v1/registry/images/{repository_name}": {
    "delete": {
-    "description": "Delete an entire repository from the organization's Harbor registry project.",
+    "description": "Delete an entire repository from the organization's registry namespace.",
     "operationId": "delete_registry_repository_api_v1_registry_images__repository_name__delete",
     "parameters": [
      {
@@ -20361,7 +20195,7 @@
   },
   "/api/v1/registry/images/{repository_name}/tags": {
    "get": {
-    "description": "List tags for a repository in the organization's Harbor registry project.\n\nReturns 404 if the organization has no registry credentials.",
+    "description": "List tags for a repository in the organization's registry namespace.\n\nReturns 404 if the organization has no registry credentials.",
     "operationId": "list_registry_image_tags_api_v1_registry_images__repository_name__tags_get",
     "parameters": [
      {
@@ -20425,7 +20259,7 @@
   },
   "/api/v1/registry/images/{repository_name}/tags/{tag_name}": {
    "delete": {
-    "description": "Delete a specific tag from a repository in the organization's Harbor registry project.",
+    "description": "Delete a specific tag from a repository in the organization's registry namespace.",
     "operationId": "delete_registry_image_tag_api_v1_registry_images__repository_name__tags__tag_name__delete",
     "parameters": [
      {
@@ -20558,7 +20392,7 @@
     ]
    },
    "post": {
-    "description": "Create a new secret.\n\nThe secret is stored in OpenBao - nothing is stored in our database.",
+    "description": "Create a new secret.\n\nThe value is stored in a dedicated secrets store, not in the database.",
     "operationId": "create_secret_api_v1_secrets_post",
     "requestBody": {
      "content": {
@@ -20600,7 +20434,7 @@
   },
   "/api/v1/secrets/{secret_name}": {
    "delete": {
-    "description": "Delete a secret from OpenBao.\n\nUse deployment_id query param if the secret is deployment-scoped.",
+    "description": "Delete a secret.\n\nUse deployment_id query param if the secret is deployment-scoped.",
     "operationId": "delete_secret_api_v1_secrets__secret_name__delete",
     "parameters": [
      {
@@ -20780,7 +20614,7 @@
     ]
    },
    "put": {
-    "description": "Update a secret's value in OpenBao.\n\nUse deployment_id query param if the secret is deployment-scoped.",
+    "description": "Update a secret's value.\n\nUse deployment_id query param if the secret is deployment-scoped.",
     "operationId": "update_secret_api_v1_secrets__secret_name__put",
     "parameters": [
      {
@@ -20882,7 +20716,7 @@
   },
   "/api/v1/secrets/{secret_name}/transfer": {
    "post": {
-    "description": "Move a secret from the active org's namespace to another org's namespace.\n\n`organization_id` (or the deployment's org) is the source; the caller must be\na member of both source and target orgs. The OpenBao value is copied to the\ntarget namespace and deleted from the source.",
+    "description": "Move a secret from the active organization to another organization.\n\n`organization_id` (or the deployment's org) is the source; the caller must be\na member of both source and target orgs. The value is copied to the target\norganization and deleted from the source.",
     "operationId": "transfer_secret_api_v1_secrets__secret_name__transfer_post",
     "parameters": [
      {
@@ -20968,7 +20802,7 @@
   },
   "/api/v1/secrets/{secret_name}/value": {
    "get": {
-    "description": "Get a secret's value from OpenBao.\n\nUse deployment_id query param if the secret is deployment-scoped.",
+    "description": "Get a secret's value.\n\nUse deployment_id query param if the secret is deployment-scoped.",
     "operationId": "get_secret_value_api_v1_secrets__secret_name__value_get",
     "parameters": [
      {
@@ -21339,50 +21173,6 @@
     ]
    }
   },
-  "/api/v1/versions/kubernetes/k3k": {
-   "get": {
-    "description": "Get supported k3s versions for k3k cluster deployments.\n\nFetches versions from k3s GitHub releases with 1-hour caching.",
-    "operationId": "get_k3k_versions_api_v1_versions_kubernetes_k3k_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "include_deprecated",
-      "required": false,
-      "schema": {
-       "default": false,
-       "title": "Include Deprecated",
-       "type": "boolean"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/KubernetesVersionListResponse"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Get K3K Versions",
-    "tags": [
-     "versions"
-    ]
-   }
-  },
   "/api/v1/versions/kubernetes/{provider}": {
    "get": {
     "description": "Get supported Kubernetes versions for a provider.\n\nFetches versions from cloud provider APIs with 1-hour caching.\nReturns a list of versions sorted by recommendation order (default first).",
@@ -21398,7 +21188,7 @@
       }
      },
      {
-      "description": "Filter by cluster type: managed, rke2, k3k",
+      "description": "Cluster type to report with each version; the provider's own by default",
       "in": "query",
       "name": "cluster_type",
       "required": false,
@@ -21411,7 +21201,7 @@
          "type": "null"
         }
        ],
-       "description": "Filter by cluster type: managed, rke2, k3k",
+       "description": "Cluster type to report with each version; the provider's own by default",
        "title": "Cluster Type"
       }
      },

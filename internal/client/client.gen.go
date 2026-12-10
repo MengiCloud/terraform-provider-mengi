@@ -338,7 +338,6 @@ type ClusterListResponse struct {
 
 // ClusterResponse defines model for ClusterResponse.
 type ClusterResponse struct {
-	ArgocdUrl              nullable.Nullable[string]             `json:"argocd_url,omitempty"`
 	AutoscalingEnabled     *bool                                 `json:"autoscaling_enabled,omitempty"`
 	CloudCredentialId      nullable.Nullable[openapi_types.UUID] `json:"cloud_credential_id,omitempty"`
 	ComponentBundleVersion *string                               `json:"component_bundle_version,omitempty"`
@@ -352,7 +351,6 @@ type ClusterResponse struct {
 
 	// Generation Counts the accepted changes of the cluster's settings. PATCH /clusters/{id} answers with the generation its change got
 	Generation        *int                      `json:"generation,omitempty"`
-	GitRepoUrl        nullable.Nullable[string] `json:"git_repo_url,omitempty"`
 	Id                openapi_types.UUID        `json:"id"`
 	IsAutopilot       *bool                     `json:"is_autopilot,omitempty"`
 	IsByoc            *bool                     `json:"is_byoc,omitempty"`
@@ -408,7 +406,6 @@ type DatabaseEngine string
 
 // DatabaseResponse defines model for DatabaseResponse.
 type DatabaseResponse struct {
-	ArgocdAppName        nullable.Nullable[string]             `json:"argocd_app_name,omitempty"`
 	BackupEnabled        bool                                  `json:"backup_enabled"`
 	BackupRetentionDays  nullable.Nullable[int]                `json:"backup_retention_days,omitempty"`
 	BackupSchedule       nullable.Nullable[string]             `json:"backup_schedule,omitempty"`
@@ -426,7 +423,6 @@ type DatabaseResponse struct {
 	ExternalAccess       *bool                                 `json:"external_access,omitempty"`
 	ExternalHost         nullable.Nullable[string]             `json:"external_host,omitempty"`
 	FeeExemptUntil       nullable.Nullable[time.Time]          `json:"fee_exempt_until,omitempty"`
-	GitPath              nullable.Nullable[string]             `json:"git_path,omitempty"`
 	Id                   openapi_types.UUID                    `json:"id"`
 	MaxConnections       nullable.Nullable[int]                `json:"max_connections,omitempty"`
 	MemoryRequestMb      nullable.Nullable[int]                `json:"memory_request_mb,omitempty"`
@@ -515,7 +511,6 @@ type DeploymentResponse struct {
 	EnvironmentVariables  nullable.Nullable[[]EnvironmentVariable] `json:"environment_variables,omitempty"`
 	ErrorMessage          nullable.Nullable[string]                `json:"error_message,omitempty"`
 	FailoverHealthRoute   nullable.Nullable[bool]                  `json:"failover_health_route,omitempty"`
-	GitPath               nullable.Nullable[string]                `json:"git_path,omitempty"`
 	HealthChecks          nullable.Nullable[HealthChecksConfig]    `json:"health_checks,omitempty"`
 	HelmChartName         nullable.Nullable[string]                `json:"helm_chart_name,omitempty"`
 	HelmChartVersion      nullable.Nullable[string]                `json:"helm_chart_version,omitempty"`
@@ -967,10 +962,10 @@ type ClientInterface interface {
 
 	// ListClustersApiV1ClustersGet List Clusters
 	//
-	// List all clusters for the current user (excludes management and host clusters).
+	// List all clusters for the current user.
 	//
-	// For shared tier clusters (vClusters), fetches real-time status from ArgoCD
-	// to ensure the UI always reflects the actual cluster state.
+	// The status of a shared tier cluster is read live, so it always reflects
+	// the actual cluster state.
 	//
 	// Corresponds with GET /api/v1/clusters (the `ListClustersApiV1ClustersGet` operationId).
 	ListClustersApiV1ClustersGet(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1016,7 +1011,7 @@ type ClientInterface interface {
 	// Delete a deployment.
 	//
 	// Deletion is asynchronous: this marks the deployment as ``deleting`` and
-	// returns immediately, while the worker removes the resources from the
+	// returns immediately, while Mengi removes the resources from the
 	// cluster and then drops the record. Until then the deployment stays
 	// listed with status ``deleting``. Deployments in that state do not block
 	// deleting their cluster.
@@ -1033,12 +1028,8 @@ type ClientInterface interface {
 	//
 	// Update a deployment's configuration.
 	//
-	// Changes will regenerate the values.yaml and queue a worker job to sync to Git,
-	// triggering ArgoCD to redeploy with the new configuration.
-	//
-	// Service principal (X-Service-Token) may update any deployment — internal
-	// tooling uses this same public endpoint per the dogfood principle (e.g.
-	// ops migrations of env secret_refs).
+	// Changes regenerate the deployment's values.yaml and redeploy it with the
+	// new configuration.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1049,12 +1040,8 @@ type ClientInterface interface {
 	//
 	// Update a deployment's configuration.
 	//
-	// Changes will regenerate the values.yaml and queue a worker job to sync to Git,
-	// triggering ArgoCD to redeploy with the new configuration.
-	//
-	// Service principal (X-Service-Token) may update any deployment — internal
-	// tooling uses this same public endpoint per the dogfood principle (e.g.
-	// ops migrations of env secret_refs).
+	// Changes regenerate the deployment's values.yaml and redeploy it with the
+	// new configuration.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1079,7 +1066,7 @@ type ClientInterface interface {
 	//
 	// Create a new secret.
 	//
-	// The secret is stored in OpenBao - nothing is stored in our database.
+	// The value is stored in a dedicated secrets store, not in the database.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1090,7 +1077,7 @@ type ClientInterface interface {
 	//
 	// Create a new secret.
 	//
-	// The secret is stored in OpenBao - nothing is stored in our database.
+	// The value is stored in a dedicated secrets store, not in the database.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1099,7 +1086,7 @@ type ClientInterface interface {
 
 	// DeleteSecretApiV1SecretsSecretNameDelete Delete Secret
 	//
-	// Delete a secret from OpenBao.
+	// Delete a secret.
 	//
 	// Use deployment_id query param if the secret is deployment-scoped.
 	//
@@ -1117,7 +1104,7 @@ type ClientInterface interface {
 
 	// UpdateSecretApiV1SecretsSecretNamePutWithBody Update Secret
 	//
-	// Update a secret's value in OpenBao.
+	// Update a secret's value.
 	//
 	// Use deployment_id query param if the secret is deployment-scoped.
 	//
@@ -1128,7 +1115,7 @@ type ClientInterface interface {
 
 	// UpdateSecretApiV1SecretsSecretNamePut Update Secret
 	//
-	// Update a secret's value in OpenBao.
+	// Update a secret's value.
 	//
 	// Use deployment_id query param if the secret is deployment-scoped.
 	//
@@ -1139,7 +1126,7 @@ type ClientInterface interface {
 
 	// GetSecretValueApiV1SecretsSecretNameValueGet Get Secret Value
 	//
-	// Get a secret's value from OpenBao.
+	// Get a secret's value.
 	//
 	// Use deployment_id query param if the secret is deployment-scoped.
 	//
@@ -1149,10 +1136,10 @@ type ClientInterface interface {
 
 // ListClustersApiV1ClustersGet List Clusters
 //
-// List all clusters for the current user (excludes management and host clusters).
+// List all clusters for the current user.
 //
-// For shared tier clusters (vClusters), fetches real-time status from ArgoCD
-// to ensure the UI always reflects the actual cluster state.
+// The status of a shared tier cluster is read live, so it always reflects
+// the actual cluster state.
 //
 // Corresponds with GET /api/v1/clusters (the `ListClustersApiV1ClustersGet` operationId).
 func (c *Client) ListClustersApiV1ClustersGet(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1258,7 +1245,7 @@ func (c *Client) CreateDeploymentApiV1DeploymentsPost(ctx context.Context, body 
 // Delete a deployment.
 //
 // Deletion is asynchronous: this marks the deployment as “deleting“ and
-// returns immediately, while the worker removes the resources from the
+// returns immediately, while Mengi removes the resources from the
 // cluster and then drops the record. Until then the deployment stays
 // listed with status “deleting“. Deployments in that state do not block
 // deleting their cluster.
@@ -1295,12 +1282,8 @@ func (c *Client) GetDeploymentApiV1DeploymentsDeploymentIdGet(ctx context.Contex
 //
 // Update a deployment's configuration.
 //
-// Changes will regenerate the values.yaml and queue a worker job to sync to Git,
-// triggering ArgoCD to redeploy with the new configuration.
-//
-// Service principal (X-Service-Token) may update any deployment — internal
-// tooling uses this same public endpoint per the dogfood principle (e.g.
-// ops migrations of env secret_refs).
+// Changes regenerate the deployment's values.yaml and redeploy it with the
+// new configuration.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1321,12 +1304,8 @@ func (c *Client) UpdateDeploymentApiV1DeploymentsDeploymentIdPatchWithBody(ctx c
 //
 // Update a deployment's configuration.
 //
-// Changes will regenerate the values.yaml and queue a worker job to sync to Git,
-// triggering ArgoCD to redeploy with the new configuration.
-//
-// Service principal (X-Service-Token) may update any deployment — internal
-// tooling uses this same public endpoint per the dogfood principle (e.g.
-// ops migrations of env secret_refs).
+// Changes regenerate the deployment's values.yaml and redeploy it with the
+// new configuration.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1381,7 +1360,7 @@ func (c *Client) GetOrganizationApiV1OrganizationsSlugGet(ctx context.Context, s
 //
 // Create a new secret.
 //
-// The secret is stored in OpenBao - nothing is stored in our database.
+// The value is stored in a dedicated secrets store, not in the database.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1402,7 +1381,7 @@ func (c *Client) CreateSecretApiV1SecretsPostWithBody(ctx context.Context, conte
 //
 // Create a new secret.
 //
-// The secret is stored in OpenBao - nothing is stored in our database.
+// The value is stored in a dedicated secrets store, not in the database.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1421,7 +1400,7 @@ func (c *Client) CreateSecretApiV1SecretsPost(ctx context.Context, body CreateSe
 
 // DeleteSecretApiV1SecretsSecretNameDelete Delete Secret
 //
-// Delete a secret from OpenBao.
+// Delete a secret.
 //
 // Use deployment_id query param if the secret is deployment-scoped.
 //
@@ -1459,7 +1438,7 @@ func (c *Client) GetSecretApiV1SecretsSecretNameGet(ctx context.Context, secretN
 
 // UpdateSecretApiV1SecretsSecretNamePutWithBody Update Secret
 //
-// Update a secret's value in OpenBao.
+// Update a secret's value.
 //
 // Use deployment_id query param if the secret is deployment-scoped.
 //
@@ -1480,7 +1459,7 @@ func (c *Client) UpdateSecretApiV1SecretsSecretNamePutWithBody(ctx context.Conte
 
 // UpdateSecretApiV1SecretsSecretNamePut Update Secret
 //
-// Update a secret's value in OpenBao.
+// Update a secret's value.
 //
 // Use deployment_id query param if the secret is deployment-scoped.
 //
@@ -1501,7 +1480,7 @@ func (c *Client) UpdateSecretApiV1SecretsSecretNamePut(ctx context.Context, secr
 
 // GetSecretValueApiV1SecretsSecretNameValueGet Get Secret Value
 //
-// Get a secret's value from OpenBao.
+// Get a secret's value.
 //
 // Use deployment_id query param if the secret is deployment-scoped.
 //
@@ -2385,10 +2364,10 @@ type ClientWithResponsesInterface interface {
 
 	// ListClustersApiV1ClustersGetWithResponse List Clusters
 	//
-	// List all clusters for the current user (excludes management and host clusters).
+	// List all clusters for the current user.
 	//
-	// For shared tier clusters (vClusters), fetches real-time status from ArgoCD
-	// to ensure the UI always reflects the actual cluster state.
+	// The status of a shared tier cluster is read live, so it always reflects
+	// the actual cluster state.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2442,7 +2421,7 @@ type ClientWithResponsesInterface interface {
 	// Delete a deployment.
 	//
 	// Deletion is asynchronous: this marks the deployment as ``deleting`` and
-	// returns immediately, while the worker removes the resources from the
+	// returns immediately, while Mengi removes the resources from the
 	// cluster and then drops the record. Until then the deployment stays
 	// listed with status ``deleting``. Deployments in that state do not block
 	// deleting their cluster.
@@ -2463,12 +2442,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Update a deployment's configuration.
 	//
-	// Changes will regenerate the values.yaml and queue a worker job to sync to Git,
-	// triggering ArgoCD to redeploy with the new configuration.
-	//
-	// Service principal (X-Service-Token) may update any deployment — internal
-	// tooling uses this same public endpoint per the dogfood principle (e.g.
-	// ops migrations of env secret_refs).
+	// Changes regenerate the deployment's values.yaml and redeploy it with the
+	// new configuration.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2479,12 +2454,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Update a deployment's configuration.
 	//
-	// Changes will regenerate the values.yaml and queue a worker job to sync to Git,
-	// triggering ArgoCD to redeploy with the new configuration.
-	//
-	// Service principal (X-Service-Token) may update any deployment — internal
-	// tooling uses this same public endpoint per the dogfood principle (e.g.
-	// ops migrations of env secret_refs).
+	// Changes regenerate the deployment's values.yaml and redeploy it with the
+	// new configuration.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2513,7 +2484,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Create a new secret.
 	//
-	// The secret is stored in OpenBao - nothing is stored in our database.
+	// The value is stored in a dedicated secrets store, not in the database.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2524,7 +2495,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Create a new secret.
 	//
-	// The secret is stored in OpenBao - nothing is stored in our database.
+	// The value is stored in a dedicated secrets store, not in the database.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2533,7 +2504,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteSecretApiV1SecretsSecretNameDeleteWithResponse Delete Secret
 	//
-	// Delete a secret from OpenBao.
+	// Delete a secret.
 	//
 	// Use deployment_id query param if the secret is deployment-scoped.
 	//
@@ -2555,7 +2526,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateSecretApiV1SecretsSecretNamePutWithBodyWithResponse Update Secret
 	//
-	// Update a secret's value in OpenBao.
+	// Update a secret's value.
 	//
 	// Use deployment_id query param if the secret is deployment-scoped.
 	//
@@ -2566,7 +2537,7 @@ type ClientWithResponsesInterface interface {
 
 	// UpdateSecretApiV1SecretsSecretNamePutWithResponse Update Secret
 	//
-	// Update a secret's value in OpenBao.
+	// Update a secret's value.
 	//
 	// Use deployment_id query param if the secret is deployment-scoped.
 	//
@@ -2577,7 +2548,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetSecretValueApiV1SecretsSecretNameValueGetWithResponse Get Secret Value
 	//
-	// Get a secret's value from OpenBao.
+	// Get a secret's value.
 	//
 	// Use deployment_id query param if the secret is deployment-scoped.
 	//
@@ -3288,10 +3259,10 @@ func (r GetSecretValueApiV1SecretsSecretNameValueGetResponse) ContentType() stri
 
 // ListClustersApiV1ClustersGetWithResponse List Clusters
 //
-// List all clusters for the current user (excludes management and host clusters).
+// List all clusters for the current user.
 //
-// For shared tier clusters (vClusters), fetches real-time status from ArgoCD
-// to ensure the UI always reflects the actual cluster state.
+// The status of a shared tier cluster is read live, so it always reflects
+// the actual cluster state.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -3381,7 +3352,7 @@ func (c *ClientWithResponses) CreateDeploymentApiV1DeploymentsPostWithResponse(c
 // Delete a deployment.
 //
 // Deletion is asynchronous: this marks the deployment as “deleting“ and
-// returns immediately, while the worker removes the resources from the
+// returns immediately, while Mengi removes the resources from the
 // cluster and then drops the record. Until then the deployment stays
 // listed with status “deleting“. Deployments in that state do not block
 // deleting their cluster.
@@ -3414,12 +3385,8 @@ func (c *ClientWithResponses) GetDeploymentApiV1DeploymentsDeploymentIdGetWithRe
 //
 // Update a deployment's configuration.
 //
-// Changes will regenerate the values.yaml and queue a worker job to sync to Git,
-// triggering ArgoCD to redeploy with the new configuration.
-//
-// Service principal (X-Service-Token) may update any deployment — internal
-// tooling uses this same public endpoint per the dogfood principle (e.g.
-// ops migrations of env secret_refs).
+// Changes regenerate the deployment's values.yaml and redeploy it with the
+// new configuration.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3436,12 +3403,8 @@ func (c *ClientWithResponses) UpdateDeploymentApiV1DeploymentsDeploymentIdPatchW
 //
 // Update a deployment's configuration.
 //
-// Changes will regenerate the values.yaml and queue a worker job to sync to Git,
-// triggering ArgoCD to redeploy with the new configuration.
-//
-// Service principal (X-Service-Token) may update any deployment — internal
-// tooling uses this same public endpoint per the dogfood principle (e.g.
-// ops migrations of env secret_refs).
+// Changes regenerate the deployment's values.yaml and redeploy it with the
+// new configuration.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3488,7 +3451,7 @@ func (c *ClientWithResponses) GetOrganizationApiV1OrganizationsSlugGetWithRespon
 //
 // Create a new secret.
 //
-// The secret is stored in OpenBao - nothing is stored in our database.
+// The value is stored in a dedicated secrets store, not in the database.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3505,7 +3468,7 @@ func (c *ClientWithResponses) CreateSecretApiV1SecretsPostWithBodyWithResponse(c
 //
 // Create a new secret.
 //
-// The secret is stored in OpenBao - nothing is stored in our database.
+// The value is stored in a dedicated secrets store, not in the database.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3520,7 +3483,7 @@ func (c *ClientWithResponses) CreateSecretApiV1SecretsPostWithResponse(ctx conte
 
 // DeleteSecretApiV1SecretsSecretNameDeleteWithResponse Delete Secret
 //
-// Delete a secret from OpenBao.
+// Delete a secret.
 //
 // Use deployment_id query param if the secret is deployment-scoped.
 //
@@ -3554,7 +3517,7 @@ func (c *ClientWithResponses) GetSecretApiV1SecretsSecretNameGetWithResponse(ctx
 
 // UpdateSecretApiV1SecretsSecretNamePutWithBodyWithResponse Update Secret
 //
-// Update a secret's value in OpenBao.
+// Update a secret's value.
 //
 // Use deployment_id query param if the secret is deployment-scoped.
 //
@@ -3571,7 +3534,7 @@ func (c *ClientWithResponses) UpdateSecretApiV1SecretsSecretNamePutWithBodyWithR
 
 // UpdateSecretApiV1SecretsSecretNamePutWithResponse Update Secret
 //
-// Update a secret's value in OpenBao.
+// Update a secret's value.
 //
 // Use deployment_id query param if the secret is deployment-scoped.
 //
@@ -3588,7 +3551,7 @@ func (c *ClientWithResponses) UpdateSecretApiV1SecretsSecretNamePutWithResponse(
 
 // GetSecretValueApiV1SecretsSecretNameValueGetWithResponse Get Secret Value
 //
-// Get a secret's value from OpenBao.
+// Get a secret's value.
 //
 // Use deployment_id query param if the secret is deployment-scoped.
 //
