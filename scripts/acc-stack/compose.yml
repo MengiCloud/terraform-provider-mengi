@@ -1,0 +1,113 @@
+# The Mengi Cloud backend for the acceptance tests, laid over mengicloud's
+# docker-compose.yml (scripts/acc-stack.sh passes both). Only db, redis,
+# openbao, backend and edge-proxy run. Nothing is bind-mounted: the backend
+# runs the code baked into its image, which also works on a Docker-in-Docker
+# CI runner whose daemon cannot see the job's files.
+#
+# The backend sits on an internal network: it cannot reach a cloud API, Git,
+# Docker Hub, Mollie or e-mail, whatever a test asks for. The only way in is
+# edge-proxy, a TCP forwarder on 127.0.0.1:$ACC_PORT. No worker runs:
+# scripts/fakeworker.py drives the status changes the worker would make.
+networks:
+  default:
+    internal: true
+  edge: {}
+
+services:
+  db:
+    container_name: !reset null
+    ports: !reset []
+  redis:
+    container_name: !reset null
+    ports: !reset []
+  openbao:
+    image: openbao/openbao:2.7.3
+    command: server -dev -dev-no-store-token -dev-listen-address=0.0.0.0:8200
+    environment:
+      - BAO_DEV_ROOT_TOKEN_ID=tfacc-openbao-dev-root  # gitleaks:allow (throwaway dev-server root token)
+      - SKIP_SETCAP=true
+  backend:
+    image: ${ACC_PROJECT:?}-backend
+    container_name: !reset null
+    dns: !reset []
+    ports: !reset []
+    volumes: !reset []
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "9999"]
+    environment:
+      - FRONTEND_URL=http://localhost:5173
+      - BACKEND_URL=http://localhost:9999
+      - EMAIL_ENABLED=false
+      - BILLING_ENABLED=false
+      - MOLLIE_API_KEY=test_tfaccdisabledtfaccdisabled000  # gitleaks:allow (dummy)
+      - MOLLIE_WEBHOOK_URL=
+      - MONEYBIRD_API_TOKEN=
+      - MONEYBIRD_ADMINISTRATION_ID=
+      - AI_PROVIDER=anthropic
+      - ANTHROPIC_API_KEY=tfacc-disabled
+      - MISTRAL_API_KEY=
+      - HCLOUD_TOKEN=tfacc-disabled
+      - HETZNER_PROJECTS=[]
+      - DIGITALOCEAN_TOKEN=
+      - THALASSA_TOKEN=
+      - SCALEWAY_SECRET_KEY=
+      - S3_ACCESS_KEY=
+      - S3_SECRET_KEY=
+      - GCP_BILLING_API_KEY=
+      - HARBOR_ADMIN_PASSWORD=
+      - GIT_READ_TOKEN=
+      - GIT_CLUSTER_APPS_TOKEN=
+      - GIT_DEPLOYMENT_TOKEN=
+      - AHASEND_API_KEY=
+      - API_SERVICE_TOKEN=tfacc-dev-service-token  # gitleaks:allow (dev-only, this stack)
+      - MCP_SERVICE_TOKEN=
+      - TUNNEL_GATEWAY_TOKEN=tfacc-dev-tunnel-token  # gitleaks:allow (dev-only, this stack)
+      - TUNNEL_GATEWAY_URL=http://tunnel-gateway.invalid:3128
+      - OPENBAO_URL=http://openbao:8200
+      - OPENBAO_TOKEN=tfacc-openbao-dev-root  # gitleaks:allow (throwaway dev-server root token)
+      - GITHUB_CLIENT_SECRET=
+      - GOOGLE_CLIENT_SECRET=
+      - MICROSOFT_CLIENT_SECRET=
+      - GITLAB_CLIENT_SECRET=
+      - MCP_INTERNAL_URL=
+    depends_on: !override
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      openbao:
+        condition: service_started
+  edge-proxy:
+    image: ${ACC_PROJECT:?}-backend
+    networks: [default, edge]
+    ports:
+      - "${ACC_BIND:-127.0.0.1}:${ACC_PORT:?}:9999"
+    depends_on: [backend]
+    command:
+      - python
+      - -u
+      - -c
+      - |
+        import asyncio
+
+        async def pipe(reader, writer):
+            try:
+                while data := await reader.read(65536):
+                    writer.write(data)
+                    await writer.drain()
+            finally:
+                writer.close()
+
+        async def handle(client_reader, client_writer):
+            try:
+                reader, writer = await asyncio.open_connection("backend", 9999)
+            except OSError:
+                client_writer.close()
+                return
+            await asyncio.gather(pipe(client_reader, writer), pipe(reader, client_writer), return_exceptions=True)
+
+        async def main():
+            server = await asyncio.start_server(handle, "0.0.0.0", 9999)
+            async with server:
+                await server.serve_forever()
+
+        asyncio.run(main())
