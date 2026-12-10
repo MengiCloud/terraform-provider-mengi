@@ -173,17 +173,14 @@ func errorsAt(diags []*tfprotov6.Diagnostic, name string) []string {
 	return found
 }
 
-// createResource plans and applies a create of typeName the way Terraform
-// does, with the provider talking to the API at apiURL. It returns the new
-// state's attributes (nil when the apply saved none) and the diagnostics of
-// the apply.
-func createResource(t *testing.T, apiURL, typeName string, config map[string]any) (map[string]tftypes.Value, []*tfprotov6.Diagnostic) {
+// configuredProvider returns the provider, configured to talk to the API at
+// apiURL, and its schemas.
+func configuredProvider(t *testing.T, apiURL string) (tfprotov6.ProviderServer, *tfprotov6.GetProviderSchemaResponse) {
 	t.Helper()
-	ctx := context.Background()
 	server := protocolServer(t)
 	schemas := providerSchemas(t)
 	providerType := schemas.Provider.ValueType()
-	configured, err := server.ConfigureProvider(ctx, &tfprotov6.ConfigureProviderRequest{
+	configured, err := server.ConfigureProvider(context.Background(), &tfprotov6.ConfigureProviderRequest{
 		Config: dynamicValue(t, providerType, configValue(t, "provider", providerType,
 			map[string]any{"api_url": apiURL, "api_key": "test-key"})),
 	})
@@ -193,6 +190,75 @@ func createResource(t *testing.T, apiURL, typeName string, config map[string]any
 	if errs := errorsAt(configured.Diagnostics, ""); len(errs) > 0 {
 		t.Fatalf("configure: %v", errs)
 	}
+	return server, schemas
+}
+
+// stateAttributes returns the attributes of a state the provider answered
+// with; nil when it is null, as after a delete or a read that found nothing.
+func stateAttributes(t *testing.T, typ tftypes.Type, state *tfprotov6.DynamicValue) map[string]tftypes.Value {
+	t.Helper()
+	if state == nil {
+		return nil
+	}
+	v, err := state.Unmarshal(typ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attrs map[string]tftypes.Value
+	if !v.IsNull() {
+		if err := v.As(&attrs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return attrs
+}
+
+// readResource refreshes a typeName resource whose state holds attrs, as a
+// plan does, with the provider talking to the API at apiURL. It returns the
+// attributes of the state the read saves (nil when it removed the resource)
+// and the read's diagnostics.
+func readResource(t *testing.T, apiURL, typeName string, attrs map[string]any) (map[string]tftypes.Value, []*tfprotov6.Diagnostic) {
+	t.Helper()
+	server, schemas := configuredProvider(t, apiURL)
+	typ := schemas.ResourceSchemas[typeName].ValueType()
+	read, err := server.ReadResource(context.Background(), &tfprotov6.ReadResourceRequest{
+		TypeName: typeName, CurrentState: dynamicValue(t, typ, configValue(t, typeName, typ, attrs)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stateAttributes(t, typ, read.NewState), read.Diagnostics
+}
+
+// destroyResource destroys a typeName resource whose state holds attrs, as
+// `terraform destroy` does, with the provider talking to the API at apiURL.
+// It returns the attributes of the state the apply leaves (nil when the
+// resource is gone from it) and the apply's diagnostics.
+func destroyResource(t *testing.T, apiURL, typeName string, attrs map[string]any) (map[string]tftypes.Value, []*tfprotov6.Diagnostic) {
+	t.Helper()
+	server, schemas := configuredProvider(t, apiURL)
+	typ := schemas.ResourceSchemas[typeName].ValueType()
+	none := dynamicValue(t, typ, tftypes.NewValue(typ, nil))
+	applied, err := server.ApplyResourceChange(context.Background(), &tfprotov6.ApplyResourceChangeRequest{
+		TypeName:     typeName,
+		PriorState:   dynamicValue(t, typ, configValue(t, typeName, typ, attrs)),
+		PlannedState: none,
+		Config:       none,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stateAttributes(t, typ, applied.NewState), applied.Diagnostics
+}
+
+// createResource plans and applies a create of typeName the way Terraform
+// does, with the provider talking to the API at apiURL. It returns the new
+// state's attributes (nil when the apply saved none) and the diagnostics of
+// the apply.
+func createResource(t *testing.T, apiURL, typeName string, config map[string]any) (map[string]tftypes.Value, []*tfprotov6.Diagnostic) {
+	t.Helper()
+	ctx := context.Background()
+	server, schemas := configuredProvider(t, apiURL)
 	typ := schemas.ResourceSchemas[typeName].ValueType()
 	cfg := dynamicValue(t, typ, configValue(t, typeName, typ, config))
 	none := dynamicValue(t, typ, tftypes.NewValue(typ, nil))
@@ -211,20 +277,7 @@ func createResource(t *testing.T, apiURL, typeName string, config map[string]any
 	if err != nil {
 		t.Fatal(err)
 	}
-	if applied.NewState == nil {
-		return nil, applied.Diagnostics
-	}
-	state, err := applied.NewState.Unmarshal(typ)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var attrs map[string]tftypes.Value
-	if !state.IsNull() {
-		if err := state.As(&attrs); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return attrs, applied.Diagnostics
+	return stateAttributes(t, typ, applied.NewState), applied.Diagnostics
 }
 
 // importResource imports typeName by id and reads it, as `terraform import`
@@ -233,19 +286,7 @@ func createResource(t *testing.T, apiURL, typeName string, config map[string]any
 func importResource(t *testing.T, apiURL, typeName, id string) map[string]tftypes.Value {
 	t.Helper()
 	ctx := context.Background()
-	server := protocolServer(t)
-	schemas := providerSchemas(t)
-	providerType := schemas.Provider.ValueType()
-	configured, err := server.ConfigureProvider(ctx, &tfprotov6.ConfigureProviderRequest{
-		Config: dynamicValue(t, providerType, configValue(t, "provider", providerType,
-			map[string]any{"api_url": apiURL, "api_key": "test-key"})),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if errs := errorsAt(configured.Diagnostics, ""); len(errs) > 0 {
-		t.Fatalf("configure: %v", errs)
-	}
+	server, schemas := configuredProvider(t, apiURL)
 	imported, err := server.ImportResourceState(ctx, &tfprotov6.ImportResourceStateRequest{TypeName: typeName, ID: id})
 	if err != nil {
 		t.Fatal(err)

@@ -337,3 +337,60 @@ func TestImportedSecretValueIsNotInTheState(t *testing.T) {
 		t.Errorf("organization_id = %q; want %s", got, testTeamOrgID)
 	}
 }
+
+// answering returns an API URL whose every answer has status and
+// contentType, with body.
+func answering(t *testing.T, status int, contentType, body string) string {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(status)
+		fmt.Fprint(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/api/v1"
+}
+
+// gatewayPage is how a gateway in front of the API may answer, such as its
+// login page: HTTP 200, but not the API's answer.
+const gatewayPage = "<html><body>Sign in</body></html>"
+
+func secretState(value any) map[string]any {
+	return map[string]any{"id": testTeamOrgID + "/DB_PASSWORD", "name": "DB_PASSWORD",
+		"organization_id": testTeamOrgID, "value": value, "key": "DB_PASSWORD"}
+}
+
+// A refresh that does not get the secret fails rather than keep the state as
+// it was, which would hide a change made outside Terraform; one the API
+// answers with 404 removes it.
+func TestSecretReadNeedsTheSecret(t *testing.T) {
+	for name, value := range map[string]any{"value": "s3cret", "value_wo": nil} {
+		t.Run(name, func(t *testing.T) {
+			_, diags := readResource(t, answering(t, http.StatusOK, "text/html", gatewayPage), "mengi_secret",
+				secretState(value))
+			if len(errorsAt(diags, "")) == 0 {
+				t.Error("read of a gateway's page succeeded; want an error")
+			}
+			attrs, diags := readResource(t, answering(t, http.StatusNotFound, "application/json", `{"detail": "Not Found"}`),
+				"mengi_secret", secretState(value))
+			if errs := errorsAt(diags, ""); len(errs) > 0 || attrs != nil {
+				t.Errorf("read of a 404: state %v, errors %v; want the resource removed", attrs, errs)
+			}
+		})
+	}
+}
+
+// A destroy the API does not confirm fails and keeps the secret in the
+// state: it may still exist.
+func TestSecretDeleteNeedsTheAPIsConfirmation(t *testing.T) {
+	attrs, diags := destroyResource(t, answering(t, http.StatusOK, "text/html", gatewayPage), "mengi_secret",
+		secretState("s3cret"))
+	if len(errorsAt(diags, "")) == 0 || attrs == nil {
+		t.Errorf("destroy answered by a gateway's page: state %v, errors %v; want an error and the secret kept",
+			attrs, errorsAt(diags, ""))
+	}
+	attrs, diags = destroyResource(t, newSecretsAPI(t, listOrganizations).URL+"/api/v1", "mengi_secret",
+		secretState("s3cret"))
+	if errs := errorsAt(diags, ""); len(errs) > 0 || attrs != nil {
+		t.Errorf("destroy the API confirms: state %v, errors %v; want the secret gone", attrs, errs)
+	}
+}
