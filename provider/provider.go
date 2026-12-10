@@ -129,7 +129,7 @@ func serverURL(apiURL string) (string, error) {
 	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
 		return "", fmt.Errorf("%q must use https: over http the API key crosses the network in plain text", apiURL)
 	}
-	if u.RawQuery != "" || u.Fragment != "" {
+	if u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
 		return "", fmt.Errorf("%q must not have a query or a fragment", apiURL)
 	}
 	if !strings.HasSuffix(u.Path, apiPathPrefix) {
