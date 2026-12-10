@@ -18,9 +18,12 @@ whether it is sensitive, and whether changing it replaces the resource
 | Any other schema change, such as a new resource or optional argument | minor | patch |
 | No schema change | patch | patch |
 
-The first release is v0.1.0. Before 1.0, users who pin `~> 0.N.0` never get
-a breaking change. The job summary of every run lists each change and
-whether it is breaking.
+The first release is v0.1.0. Before 1.0, users who pin `~> 0.N.0` get no
+release with a change the comparison calls breaking. The comparison sees the
+schema only: a change of behaviour, such as a stricter validation or another
+default, looks like a patch. The job summary of every run lists each change
+and whether it is breaking; read it, and the changes since the last release,
+before approving one.
 
 ## How a release flows
 
@@ -29,7 +32,10 @@ whether it is breaking.
    signs `SHA256SUMS` with a key generated in the job, checks the files as the
    registry needs them, and has Terraform and OpenTofu install the provider
    from them through the registry protocol and plan the docs' example against
-   an offline Mengi Cloud stack. Nothing is published.
+   an offline Mengi Cloud stack. Nothing is published. The install proof
+   needs the repository secret `MENGICLOUD_READ_TOKEN`: a dry run without it,
+   such as one of a pull request from a fork, skips the proof with a warning,
+   and a release fails.
 2. To release main: Actions, Release, Run workflow, branch main, with
    "dry_run" ticked. Read the version and the changes in the run's summary.
 3. Run it again with "dry_run" unticked. After the dry run passes again, the

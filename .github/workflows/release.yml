@@ -121,15 +121,20 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
-      # A key of this run only: the release key never reaches a dry run.
+      # A key of this run only, with a passphrase like the release key's:
+      # the release key never reaches a dry run. It goes through the import
+      # the release job does, so that signing as a release signs is tested.
       - name: Generate a throwaway signing key
         run: |
-          export GNUPGHOME=$RUNNER_TEMP/gnupg
+          export GNUPGHOME=$RUNNER_TEMP/keygen
           mkdir -m 700 "$GNUPGHOME"
-          gpg --batch --pinentry-mode loopback --passphrase '' \
+          PASSPHRASE=$(openssl rand -hex 16)
+          gpg --batch --pinentry-mode loopback --passphrase "$PASSPHRASE" \
             --quick-gen-key 'Mengi Cloud release dry run <release-dry-run@mengi.invalid>' rsa4096 sign 1d
-          fingerprint=$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "fpr" {print $10; exit}')
-          gpg --batch --armor --export "$fingerprint" > "$RUNNER_TEMP/signing-key.asc"
+          GPG_PRIVATE_KEY=$(gpg --batch --pinentry-mode loopback --passphrase "$PASSPHRASE" --armor --export-secret-keys)
+          gpgconf --kill gpg-agent
+          export GNUPGHOME=$RUNNER_TEMP/gnupg GPG_PRIVATE_KEY PASSPHRASE
+          fingerprint=$(scripts/release/import-signing-key.sh "$RUNNER_TEMP/signing-key.asc")
           echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
           echo "GPG_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
       - name: Build the release files
