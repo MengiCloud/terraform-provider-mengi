@@ -17,10 +17,6 @@ resource "mengi_cluster" "prod" {
 
   maintenance_weekday  = 6 # Sunday
   maintenance_hour_utc = 2
-
-  timeouts {
-    create = "90m"
-  }
 }
 
 output "kubeconfig" {

@@ -117,10 +117,10 @@ func clusterResourceSchema(ctx context.Context) schema.Schema {
 			"deletes the cluster and reports the reason. The node settings, the maintenance window, the component " +
 			"bundle and the DNS credential change in place, and an update waits until Mengi Cloud has applied the " +
 			"change. A change that fails or does not finish in time leaves the settings from before it in the " +
-			"state, so the next plan shows it again. Raising `kubernetes_minor` by one upgrades the cluster, after " +
-			"any other change. Changing `name`, `organization_id`, `cloud_provider`, `region`, `tier`, " +
-			"`cloud_credential_id` or `multi_region` replaces the cluster. Shared clusters are not managed by this " +
-			"resource.",
+			"state, so it shows as a change again and the next update tries it again. Raising `kubernetes_minor` " +
+			"by one upgrades the cluster, after any other change. Changing `name`, `organization_id`, " +
+			"`cloud_provider`, `region`, `tier`, `cloud_credential_id` or `multi_region` replaces the cluster. " +
+			"Shared clusters are not managed by this resource.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -293,7 +293,8 @@ func clusterResourceSchema(ctx context.Context) schema.Schema {
 			},
 		},
 		Blocks: map[string]schema.Block{
-			"timeouts": timeouts.Block(ctx, timeouts.Opts{
+			"timeouts": describedBlock("How long a create, an update and a delete wait for Mengi Cloud, each as a "+
+				"duration such as `90m`.", timeouts.Block(ctx, timeouts.Opts{
 				Create: true,
 				Update: true,
 				Delete: true,
@@ -301,12 +302,20 @@ func clusterResourceSchema(ctx context.Context) schema.Schema {
 					minutes(clusterCreateTimeout) + ".",
 				UpdateDescription: "How long an update waits for Mengi Cloud to apply the change and an upgrade. " +
 					"Defaults to " + minutes(clusterUpdateTimeout) + ". Mengi Cloud goes on applying a change that " +
-					"takes longer, and the next apply waits for it again.",
+					"takes longer, and the next update waits for it again.",
 				DeleteDescription: "How long a delete waits for the cluster to be gone. Defaults to " +
 					minutes(clusterDeleteTimeout) + ".",
-			}),
+			})),
 		},
 	}
+}
+
+// describedBlock is the timeouts block with a description, which
+// timeouts.Block leaves out.
+func describedBlock(description string, b schema.Block) schema.Block {
+	block := b.(schema.SingleNestedBlock)
+	block.Description = description
+	return block
 }
 
 // minutes is a timeout as a timeouts block takes it, such as `60m`.

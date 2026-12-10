@@ -3,12 +3,12 @@
 page_title: "mengi_cluster Resource - mengi"
 subcategory: ""
 description: |-
-  A Kubernetes cluster in Mengi Cloud. Create waits until the cluster runs; a create that fails deletes the cluster and reports the reason. The node settings, the maintenance window, the component bundle and the DNS credential change in place, and an update waits until Mengi Cloud has applied the change. A change that fails or does not finish in time leaves the settings from before it in the state, so the next plan shows it again. Raising kubernetes_minor by one upgrades the cluster, after any other change. Changing name, organization_id, cloud_provider, region, tier, cloud_credential_id or multi_region replaces the cluster. Shared clusters are not managed by this resource.
+  A Kubernetes cluster in Mengi Cloud. Create waits until the cluster runs; a create that fails deletes the cluster and reports the reason. The node settings, the maintenance window, the component bundle and the DNS credential change in place, and an update waits until Mengi Cloud has applied the change. A change that fails or does not finish in time leaves the settings from before it in the state, so it shows as a change again and the next update tries it again. Raising kubernetes_minor by one upgrades the cluster, after any other change. Changing name, organization_id, cloud_provider, region, tier, cloud_credential_id or multi_region replaces the cluster. Shared clusters are not managed by this resource.
 ---
 
 # mengi_cluster (Resource)
 
-A Kubernetes cluster in Mengi Cloud. Create waits until the cluster runs; a create that fails deletes the cluster and reports the reason. The node settings, the maintenance window, the component bundle and the DNS credential change in place, and an update waits until Mengi Cloud has applied the change. A change that fails or does not finish in time leaves the settings from before it in the state, so the next plan shows it again. Raising `kubernetes_minor` by one upgrades the cluster, after any other change. Changing `name`, `organization_id`, `cloud_provider`, `region`, `tier`, `cloud_credential_id` or `multi_region` replaces the cluster. Shared clusters are not managed by this resource.
+A Kubernetes cluster in Mengi Cloud. Create waits until the cluster runs; a create that fails deletes the cluster and reports the reason. The node settings, the maintenance window, the component bundle and the DNS credential change in place, and an update waits until Mengi Cloud has applied the change. A change that fails or does not finish in time leaves the settings from before it in the state, so it shows as a change again and the next update tries it again. Raising `kubernetes_minor` by one upgrades the cluster, after any other change. Changing `name`, `organization_id`, `cloud_provider`, `region`, `tier`, `cloud_credential_id` or `multi_region` replaces the cluster. Shared clusters are not managed by this resource.
 
 ## Example Usage
 
@@ -32,10 +32,6 @@ resource "mengi_cluster" "prod" {
 
   maintenance_weekday  = 6 # Sunday
   maintenance_hour_utc = 2
-
-  timeouts {
-    create = "90m"
-  }
 }
 
 output "kubeconfig" {
@@ -69,7 +65,7 @@ output "kubeconfig" {
 - `region_locations` (List of String) Datacenters a multi-region cluster's worker nodes are spread over: 1 to 3 of `fsn1`, `nbg1` and `hel1`, the first one `region`. Required with `multi_region`. A change moves the worker nodes, which may recreate servers.
 - `server_type` (String) Server type of the worker nodes, such as `cx33` on Hetzner. Unset at create, the tier's default. A change replaces the worker nodes one at a time.
 - `tier` (String) `dedicated` or `production`, which runs more nodes, has a load balancer of its own and comes with an SLA. Defaults to `dedicated`. Changing it replaces the cluster.
-- `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
+- `timeouts` (Block, Optional) How long a create, an update and a delete wait for Mengi Cloud, each as a duration such as `90m`. (see [below for nested schema](#nestedblock--timeouts))
 
 ### Read-Only
 
@@ -87,7 +83,7 @@ Optional:
 
 - `create` (String) How long a create waits for the cluster to run, such as `90m`. Defaults to `60m`.
 - `delete` (String) How long a delete waits for the cluster to be gone. Defaults to `30m`.
-- `update` (String) How long an update waits for Mengi Cloud to apply the change and an upgrade. Defaults to `60m`. Mengi Cloud goes on applying a change that takes longer, and the next apply waits for it again.
+- `update` (String) How long an update waits for Mengi Cloud to apply the change and an upgrade. Defaults to `60m`. Mengi Cloud goes on applying a change that takes longer, and the next update waits for it again.
 
 ## Import
 
