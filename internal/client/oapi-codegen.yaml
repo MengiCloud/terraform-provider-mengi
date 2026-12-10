@@ -1,0 +1,30 @@
+# The Mengi Cloud API client, generated from the vendored public spec
+# (api/openapi.json). Only the operations the provider calls are generated,
+# so a renamed or removed field the provider uses fails the build.
+package: client
+output: client.gen.go
+generate:
+  client: true
+  models: true
+output-options:
+  nullable-type: true
+  type-mapping:
+    number:
+      default:
+        type: float64
+  include-operation-ids:
+    - create_secret_api_v1_secrets_post
+    - get_secret_api_v1_secrets__secret_name__get
+    - get_secret_value_api_v1_secrets__secret_name__value_get
+    - update_secret_api_v1_secrets__secret_name__put
+    - delete_secret_api_v1_secrets__secret_name__delete
+    - create_deployment_api_v1_deployments_post
+    - list_deployments_api_v1_deployments_get
+    - get_deployment_api_v1_deployments__deployment_id__get
+    - update_deployment_api_v1_deployments__deployment_id__patch
+    - delete_deployment_api_v1_deployments__deployment_id__delete
+    - list_clusters_api_v1_clusters_get
+    - get_cluster_api_v1_clusters__cluster_id__get
+    - list_organizations_api_v1_organizations_get
+    - get_organization_api_v1_organizations__slug__get
+    - get_database_api_v1_databases__database_id__get
