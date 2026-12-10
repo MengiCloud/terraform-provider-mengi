@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Prints the version the next release of the commit checked out gets, vX.Y.Z,
+# on stdout, and what changed since the last release on stderr.
+#
+#   scripts/next-version.sh
+#
+# The last release is the highest vX.Y.Z tag on an ancestor of HEAD; a tag on
+# HEAD itself is the release being made or checked, not the last one.
+# Without one, the first release is v0.1.0. Otherwise cmd/nextversion
+# compares provider-schema.json at the last release with the provider's
+# surface now: a breaking change raises the major (before 1.0 the minor),
+# any other change of the schema the minor (before 1.0 the patch), none the
+# patch.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# Built first, so that what go prints while building stays out of the list
+# of changes.
+go build -o "$tmp/nextversion" ./cmd/nextversion
+go run ./cmd/providerschema "$tmp/now.json"
+# The committed file is what the next release compares with.
+if ! cmp -s "$tmp/now.json" provider-schema.json; then
+  echo "provider-schema.json is not the provider's: run make generate and commit it" >&2
+  exit 1
+fi
+
+last=$(git tag --list 'v*' --merged HEAD --no-contains HEAD |
+  grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+if [ -z "$last" ]; then
+  "$tmp/nextversion"
+  exit
+fi
+if ! git show "$last:provider-schema.json" > "$tmp/last.json" 2> /dev/null; then
+  echo "$last has no provider-schema.json to compare with" >&2
+  exit 1
+fi
+"$tmp/nextversion" -last "$last" "$tmp/last.json" "$tmp/now.json"
