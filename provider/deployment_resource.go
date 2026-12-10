@@ -96,9 +96,14 @@ const (
 )
 
 func deploymentResourceSchema() schema.Schema {
-	commandItem := listvalidator.ValueStringsAre(
-		stringvalidator.LengthAtMost(maxCommandItem),
-		stringvalidator.RegexMatches(notBlank, "must not be blank"))
+	// No nulls: the request would send one as "".
+	commandItems := []validator.List{
+		listvalidator.SizeBetween(1, maxCommandItems),
+		listvalidator.NoNullValues(),
+		listvalidator.ValueStringsAre(
+			stringvalidator.LengthAtMost(maxCommandItem),
+			stringvalidator.RegexMatches(notBlank, "must not be blank")),
+	}
 	return schema.Schema{
 		Description: "An application deployed to a Mengi Cloud cluster, from a container image or a Helm chart. " +
 			"Create and update wait until the deployment runs. A create that fails deletes what it created and " +
@@ -188,13 +193,13 @@ func deploymentResourceSchema() schema.Schema {
 				ElementType: types.StringType,
 				Description: "Replaces the image's ENTRYPOINT. It runs without a shell: for one, use " +
 					"`[\"sh\", \"-c\"]` and put the script in `args`. Docker deployments only.",
-				Validators: []validator.List{listvalidator.SizeBetween(1, maxCommandItems), commandItem},
+				Validators: commandItems,
 			},
 			"args": schema.ListAttribute{
 				Optional:    true,
 				ElementType: types.StringType,
 				Description: "Replaces the image's CMD. Docker deployments only.",
-				Validators:  []validator.List{listvalidator.SizeBetween(1, maxCommandItems), commandItem},
+				Validators:  commandItems,
 			},
 			"environment_variables": schema.ListNestedAttribute{
 				Optional:    true,
