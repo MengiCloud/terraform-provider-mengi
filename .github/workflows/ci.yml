@@ -1,0 +1,130 @@
+name: CI
+
+# check builds, vets and unit-tests the provider and fails when the generated
+# client or docs/ are out of date. acceptance runs the acceptance tests under
+# Terraform and OpenTofu against an offline Mengi Cloud backend built from
+# mengicloud main (scripts/acc-stack.sh).
+#
+# acceptance runs on pull requests ready for review and on workflow_dispatch:
+# a draft skips it, and marking it ready starts a run. A newer event for the
+# same PR cancels the run in progress. mengicloud is a private repository on
+# git.mengi.cloud: acceptance needs the repository secret
+# MENGICLOUD_READ_TOKEN, a git.mengi.cloud token that can read it, and is
+# skipped with a warning while it is not set, as on pull requests from forks,
+# which get no secrets. Never trigger on pull_request_target: it hands the
+# secret to code from a fork.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      # tfplugindocs reads the provider schema through Terraform.
+      - run: scripts/install-cli.sh terraform
+      - run: go build ./...
+      - run: go vet ./...
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
+      - run: go test ./...
+      - name: Generated client and docs are current
+        run: |
+          make generate
+          changed=$(git status --porcelain)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::Run make generate and commit the result."
+            exit 1
+          fi
+
+  # A job's if cannot read secrets; this job tells acceptance whether the
+  # token is there.
+  acceptance-gate:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.token.outputs.ready }}
+    steps:
+      - id: token
+        env:
+          TOKEN: ${{ secrets.MENGICLOUD_READ_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Acceptance tests skipped: set the repository secret MENGICLOUD_READ_TOKEN to a git.mengi.cloud token that can read mengi-cloud/mengicloud."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  acceptance:
+    needs: acceptance-gate
+    if: ${{ needs.acceptance-gate.outputs.ready == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The backend under test. The token is only for the clone: the steps
+      # below run code from the pull request, which must not find it in
+      # .mengicloud/.git/config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          github-server-url: https://git.mengi.cloud
+          repository: mengi-cloud/mengicloud
+          ref: main
+          path: .mengicloud
+          token: ${{ secrets.MENGICLOUD_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - run: scripts/install-cli.sh terraform
+      - run: scripts/install-cli.sh tofu
+      # One step: the fake worker the stack starts runs in this shell's
+      # background.
+      - name: Acceptance tests under Terraform and OpenTofu
+        run: |
+          echo "mengicloud $(git -C .mengicloud rev-parse HEAD)"
+          scripts/acc-stack.sh up .mengicloud
+          rc=0
+          make testacc 2>&1 | tee acc-terraform.log || rc=1
+          make testacc-tofu 2>&1 | tee acc-opentofu.log || rc=1
+          echo "Terraform: $(grep -c '^--- PASS' acc-terraform.log) passed, $(grep -c '^--- FAIL' acc-terraform.log) failed"
+          echo "OpenTofu:  $(grep -c '^--- PASS' acc-opentofu.log) passed, $(grep -c '^--- FAIL' acc-opentofu.log) failed"
+          exit $rc
+      - name: Stack logs on failure
+        if: failure()
+        run: |
+          cat .acc/fakeworker.log || true
+          docker compose -p mengi-tfacc logs --no-color --tail=200 backend || true
+      - name: Remove the stack
+        if: always()
+        run: scripts/acc-stack.sh down

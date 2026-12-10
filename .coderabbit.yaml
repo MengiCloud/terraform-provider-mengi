@@ -1,0 +1,5 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Pull requests here open as drafts, which CodeRabbit skips by default.
+reviews:
+  auto_review:
+    drafts: true

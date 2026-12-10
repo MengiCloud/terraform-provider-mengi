@@ -1,0 +1,42 @@
+---
+page_title: "{{.ProviderShortName}} Provider"
+subcategory: ""
+description: |-
+{{ .Description | plainmarkdown | trimspace | prefixlines "  " }}
+---
+
+# {{.ProviderShortName}} Provider
+
+{{ .Description | trimspace }} It works with Terraform and OpenTofu.
+
+## Example Usage
+
+{{ tffile .ExampleFile }}
+
+## Authentication
+
+The provider authenticates with an API key. Create one in the Mengi Cloud
+console under Settings, API Keys, and give it to the provider in the
+`MENGI_API_KEY` environment variable:
+
+```shell
+export MENGI_API_KEY="..."
+terraform plan
+```
+
+You can also set `api_key` in the provider block, but then keep it out of the
+configuration you commit, for example with a sensitive variable. The key acts
+as the user who created it: the provider sees and changes what that user can.
+
+`api_url` (or `MENGI_API_URL`) is only needed to reach an API other than
+Mengi Cloud's own.
+
+## Secret values and the state
+
+Terraform keeps the state in plain text, so the value of a `mengi_secret`
+set with `value` can be read by anyone who can read the state. To keep it out
+of the state, set `value_wo` instead, a write-only attribute: it needs
+Terraform 1.11 or OpenTofu 1.11, or later. Terraform cannot tell when a
+write-only value changes, so raise `value_wo_version` to send a new one.
+
+{{ .SchemaMarkdown | trimspace }}
