@@ -27,6 +27,13 @@ func TestAPIErrorSaysWhatTheAPISaid(t *testing.T) {
 			"create deployment: HTTP 400: volumes.0.sizeGb: Volumes on this cluster must be at least 10 GB.; query.limit: too big"},
 		{"not JSON", "<html>Bad Gateway</html>\n", "create deployment: HTTP 400: <html>Bad Gateway</html>"},
 		{"long body", strings.Repeat("x", 600), "create deployment: HTTP 400: " + strings.Repeat("x", 500) + "…"},
+		// Terraform refuses a diagnostic that is not UTF-8, and with it the
+		// whole answer: the API's explanation, and the state of an apply.
+		{"cut inside a character", strings.Repeat("x", 499) + "é and more",
+			"create deployment: HTTP 400: " + strings.Repeat("x", 499) + "…"},
+		{"not UTF-8", "Bad \xffGateway", "create deployment: HTTP 400: Bad \uFFFDGateway"},
+		{"detail not UTF-8", "{\"detail\": {\"error\": \"Bad \xffGateway\"}}",
+			"create deployment: HTTP 400: {\"error\": \"Bad \uFFFDGateway\"}"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := apiError("create deployment", 400, []byte(c.body)).Error(); got != c.want {
