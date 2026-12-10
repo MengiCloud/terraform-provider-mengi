@@ -2,8 +2,11 @@ package provider
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
@@ -182,4 +185,38 @@ resource "mengi_deployment" "test" {
 		CheckDestroy:             testAccCheckDestroyed(t),
 		Steps:                    steps,
 	})
+}
+
+// A create the API accepted (HTTP 201) with an answer that does not identify
+// the deployment may have made one, which the provider can neither wait for
+// nor delete: it says which deployment to look for, rather than poll or
+// delete the zero UUID and report that nothing is left behind.
+func TestDeploymentCreateAcceptedWithoutItsID(t *testing.T) {
+	for name, answer := range map[string]http.HandlerFunc{
+		"no ID": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{"name": "web"}`)
+		},
+		"answer cut off": cutOff,
+	} {
+		t.Run(name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("POST /api/v1/deployments", answer)
+			mux.HandleFunc("/", http.NotFound)
+			api := newRecordingAPI(t, mux)
+			attrs, diags := createResource(t, api.URL+"/api/v1", "mengi_deployment",
+				map[string]any{"name": "web", "cluster_id": testClusterID, "docker_image": "nginx:1.27"})
+			errs := errorsAt(diags, "")
+			if len(errs) == 0 || attrs != nil {
+				t.Fatalf("create: state %v, errors %v; want an error and no state", attrs, errs)
+			}
+			if got := api.all(); !slices.Equal(got, []string{"POST /api/v1/deployments"}) {
+				t.Errorf("requests %v; want only the create", got)
+			}
+			if !strings.Contains(errs[0], `"web"`) || !strings.Contains(errs[0], testClusterID) {
+				t.Errorf("error %q; want it to name the deployment and its cluster", errs[0])
+			}
+		})
+	}
 }

@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -206,16 +205,9 @@ const (
 // secretsAPIValue is the value of every secret secretsAPI holds.
 const secretsAPIValue = "value held by the fake API"
 
-// secretsAPI is an API whose secret create answers without organization_id,
-// which the spec allows. It records the requests it gets.
-type secretsAPI struct {
-	*httptest.Server
-	mu       sync.Mutex
-	requests []string // "METHOD /path?query"
-}
-
-func newSecretsAPI(t *testing.T, organizations http.HandlerFunc) *secretsAPI {
-	api := &secretsAPI{}
+// newSecretsAPI returns an API whose secret create answers without
+// organization_id, which the spec allows.
+func newSecretsAPI(t *testing.T, organizations http.HandlerFunc) *recordingAPI {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/secrets", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Name string }
@@ -238,25 +230,7 @@ func newSecretsAPI(t *testing.T, organizations http.HandlerFunc) *secretsAPI {
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"message": "deleted"}`)
 	})
-	api.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		api.mu.Lock()
-		api.requests = append(api.requests, r.Method+" "+r.URL.RequestURI())
-		api.mu.Unlock()
-		mux.ServeHTTP(w, r)
-	}))
-	t.Cleanup(api.Close)
-	return api
-}
-
-func (a *secretsAPI) got(request string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for _, r := range a.requests {
-		if r == request {
-			return true
-		}
-	}
-	return false
+	return newRecordingAPI(t, mux)
 }
 
 func listOrganizations(w http.ResponseWriter, _ *http.Request) {
@@ -315,7 +289,7 @@ func TestSecretWhoseOrganizationIsUnknownIsDeleted(t *testing.T) {
 	// Without organization_id, as it was created: the API resolves both to
 	// the same organization.
 	if !api.got("DELETE /api/v1/secrets/DB_PASSWORD") {
-		t.Errorf("requests %v; want the secret deleted again", api.requests)
+		t.Errorf("requests %v; want the secret deleted again", api.all())
 	}
 }
 
@@ -392,5 +366,37 @@ func TestSecretDeleteNeedsTheAPIsConfirmation(t *testing.T) {
 		secretState("s3cret"))
 	if errs := errorsAt(diags, ""); len(errs) > 0 || attrs != nil {
 		t.Errorf("destroy the API confirms: state %v, errors %v; want the secret gone", attrs, errs)
+	}
+}
+
+// A create the API accepted (HTTP 201) with an answer that does not identify
+// the secret made one all the same: the provider deletes it again, in the
+// organization it asked for, and fails, so that none is left untracked.
+func TestSecretCreateAcceptedWithoutItsIdentityIsDeleted(t *testing.T) {
+	for name, answer := range map[string]http.HandlerFunc{
+		"empty answer": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			fmt.Fprint(w, `{}`)
+		},
+		"answer cut off": cutOff,
+	} {
+		t.Run(name, func(t *testing.T) {
+			mux := http.NewServeMux()
+			mux.HandleFunc("POST /api/v1/secrets", answer)
+			mux.HandleFunc("DELETE /api/v1/secrets/{name}", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{"status": "deleted", "message": "deleted"}`)
+			})
+			api := newRecordingAPI(t, mux)
+			attrs, diags := createResource(t, api.URL+"/api/v1", "mengi_secret",
+				map[string]any{"name": "DB_PASSWORD", "organization_id": testTeamOrgID, "value": "s3cret"})
+			if errs := errorsAt(diags, ""); len(errs) == 0 || attrs != nil {
+				t.Errorf("create: state %v, errors %v; want an error and no state", attrs, errs)
+			}
+			if !api.got("DELETE /api/v1/secrets/DB_PASSWORD?organization_id=" + testTeamOrgID) {
+				t.Errorf("requests %v; want the secret deleted again from %s", api.all(), testTeamOrgID)
+			}
+		})
 	}
 }

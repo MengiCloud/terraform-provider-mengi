@@ -2,7 +2,12 @@ package provider
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
@@ -314,4 +319,42 @@ func importResource(t *testing.T, apiURL, typeName, id string) map[string]tftype
 		t.Fatal(err)
 	}
 	return attrs
+}
+
+// recordingAPI is a fake API that answers with a handler and records the
+// requests it gets.
+type recordingAPI struct {
+	*httptest.Server
+	mu       sync.Mutex
+	requests []string // "METHOD /path?query"
+}
+
+func newRecordingAPI(t *testing.T, handler http.Handler) *recordingAPI {
+	api := &recordingAPI{}
+	api.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		api.mu.Lock()
+		api.requests = append(api.requests, r.Method+" "+r.URL.RequestURI())
+		api.mu.Unlock()
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(api.Close)
+	return api
+}
+
+// all returns the requests the API got, in order.
+func (a *recordingAPI) all() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.requests)
+}
+
+func (a *recordingAPI) got(request string) bool { return slices.Contains(a.all(), request) }
+
+// cutOff answers a create with HTTP 201 and a body that ends before its
+// Content-Length says, as when the connection drops in the middle of it.
+func cutOff(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Length", "1000")
+	w.WriteHeader(http.StatusCreated)
+	fmt.Fprint(w, `{"id": "`)
 }
