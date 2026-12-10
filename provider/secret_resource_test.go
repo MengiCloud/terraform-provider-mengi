@@ -353,6 +353,23 @@ func TestSecretReadNeedsTheSecret(t *testing.T) {
 	}
 }
 
+// A refresh whose 200 the provider cannot read fails without the answer in
+// the error: it may hold the secret's value all the same.
+func TestSecretReadErrorLeavesTheValueOut(t *testing.T) {
+	const value = "value served as text"
+	_, diags := readResource(t, answering(t, http.StatusOK, "text/plain",
+		`{"name": "DB_PASSWORD", "key": "DB_PASSWORD", "value": "`+value+`"}`), "mengi_secret", secretState("s3cret"))
+	errs := errorsAt(diags, "")
+	if len(errs) == 0 {
+		t.Fatal("read of an answer that is not JSON succeeded; want an error")
+	}
+	for _, e := range errs {
+		if strings.Contains(e, value) {
+			t.Errorf("error %q holds the secret's value", e)
+		}
+	}
+}
+
 // A destroy the API does not confirm fails and keeps the secret in the
 // state: it may still exist.
 func TestSecretDeleteNeedsTheAPIsConfirmation(t *testing.T) {
