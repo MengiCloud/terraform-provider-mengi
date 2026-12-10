@@ -83,13 +83,16 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      # The backend under test.
+      # The backend under test. The token is only for the clone: the steps
+      # below run code from the pull request, which must not find it in
+      # .mengicloud/.git/config.
       - uses: actions/checkout@v7
         with:
           repository: mengi-cloud/mengicloud
           ref: main
           path: .mengicloud
           token: ${{ secrets.MENGICLOUD_READ_TOKEN }}
+          persist-credentials: false
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
