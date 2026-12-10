@@ -637,11 +637,12 @@ func TestClusterUpdateKeepsAFailedStepQueuedWhenItsRetryFails(t *testing.T) {
 	}
 
 	f.failRetries = false
+	before := len(f.all())
 	if _, diags := updateResource(t, f.URL+"/api/v1", prior, planned); len(errorsAt(diags, "")) > 0 {
 		t.Fatalf("update after the failed retry: %v", errorsAt(diags, ""))
 	}
-	if !f.got("POST /api/v1/clusters/" + testClusterID + "/server-type/retry") {
-		t.Errorf("requests %v; want the server type change queued again", f.all())
+	if next := f.all()[before:]; !slices.Contains(next, "POST /api/v1/clusters/"+testClusterID+"/server-type/retry") {
+		t.Errorf("requests of the next apply %v; want the server type change queued again", next)
 	}
 }
 
