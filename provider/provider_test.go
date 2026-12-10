@@ -28,7 +28,8 @@ func TestServerURL(t *testing.T) {
 		"http://api.mengi.cloud/api/v1", "http://10.0.0.5/api/v1", "http://localhost.example.com/api/v1",
 		// The client would resolve the API's paths against the host's root,
 		// not /mengi.
-		"https://example.com/mengi/api/v1?x=1", "https://example.com/mengi/api/v1#top",
+		"https://example.com/mengi/api/v1?x=1", "https://example.com/mengi/api/v1?",
+		"https://example.com/mengi/api/v1#top",
 	} {
 		if got, err := serverURL(in); err == nil {
 			t.Errorf("serverURL(%q) = %q; want an error", in, got)
