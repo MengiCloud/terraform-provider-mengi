@@ -694,6 +694,29 @@ func TestClusterUpdateRetriesFailedStepsOneAtATime(t *testing.T) {
 	}
 }
 
+// A retry that succeeds clears the failure of the change it belonged to,
+// so a settings change rejected after it must still keep the node type the
+// nodes run rather than the one the failed change asked for.
+func TestClusterUpdateKeepsTheAppliedSettingsWhenTheChangeAfterARetryIsRejected(t *testing.T) {
+	f := newFakeClusterAPI(t, fakeCluster(map[string]any{
+		"server_type": "cx33", "component_bundle_version": "latest", "generation": 5, "observed_generation": 5,
+		"update_error": "The node type change could not be completed.",
+	}))
+	f.rejectPatches = true
+	attrs, diags := updateResource(t, f.URL+"/api/v1", fakeClusterState(nil),
+		fakeClusterState(map[string]any{"server_type": "cx43", "component_bundle_version": "latest"}))
+	if errs := errorsAt(diags, ""); len(errs) != 1 || !strings.Contains(errs[0], "409") {
+		t.Fatalf("errors %q (requests %v); want the rejected PATCH's", errs, f.all())
+	}
+	if !attrs["server_type"].Equal(tftypes.NewValue(tftypes.String, "cx23")) {
+		t.Errorf("server_type = %v; want cx23, the type the nodes still have", attrs["server_type"])
+	}
+	if !attrs["component_bundle_version"].Equal(tftypes.NewValue(tftypes.String, "latest")) {
+		t.Errorf("component_bundle_version = %v; want latest, queued again and applied",
+			attrs["component_bundle_version"])
+	}
+}
+
 // A change still being applied when an apply starts is waited for first:
 // sending another change would clear its failure, should it fail.
 func TestClusterUpdateWaitsForAPendingChangeBeforeTheNextOne(t *testing.T) {
@@ -820,6 +843,7 @@ type fakeClusterAPI struct {
 	reads          int
 	// kubeconfigStatus, when set, is the kubeconfig's answer instead of it.
 	kubeconfigStatus int
+	rejectPatches    bool // the settings PATCH answers 409
 }
 
 const fakeKubeconfig = `apiVersion: v1
@@ -909,6 +933,10 @@ func newFakeClusterAPI(t *testing.T, cluster map[string]any) *fakeClusterAPI {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.patches = append(f.patches, body)
+		if f.rejectPatches {
+			http.Error(w, `{"detail": "conflict"}`, http.StatusConflict)
+			return
+		}
 		maps.Copy(f.cluster, body)
 		change()
 		answer(w)

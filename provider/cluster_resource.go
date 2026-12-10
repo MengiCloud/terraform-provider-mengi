@@ -561,18 +561,15 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 	what := fmt.Sprintf("cluster %q (%s)", prior.Name.ValueString(), id)
 	applied := prior
 	var latest *client.ClusterResponse
-	// retrying: failed steps are being queued again. A retry that succeeds
-	// clears the failure of the steps not yet queued, so the API's values
-	// say nothing of them until they are.
-	retrying := false
 	// fail saves what the cluster runs: the framework would save the plan.
+	// The settings applied are applied's, kept up to date step by step: a
+	// settled cluster need not run the API's, as a retry that succeeds
+	// clears the failure of the steps not yet queued again.
 	fail := func(err error) {
 		state := applied
 		if latest != nil {
-			state = clusterResourceFromAPI(latest, prior.Kubeconfig.ValueString(), &applied)
-			if retrying {
-				state.clusterStepValues = applied.clusterStepValues
-			}
+			state = clusterResourceFromAPI(latest, prior.Kubeconfig.ValueString(), nil)
+			state.clusterStepValues = applied.clusterStepValues
 		}
 		state.Timeouts = plan.Timeouts
 		resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
@@ -615,7 +612,6 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 	// Failed changes first, one at a time and each applied before anything
 	// else is sent: the API forgets a failure at the next change, and with
 	// it that the cluster still runs the settings from before.
-	retrying = len(requeue) > 0
 	for _, step := range requeue {
 		answer, err := step.requeue(ctx, r.api, id, latest)
 		if err != nil {
@@ -629,7 +625,6 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 		}
 		step.take(&applied.clusterStepValues, clusterResourceFromAPI(latest, "", nil).clusterStepValues)
 	}
-	retrying = false
 	if changed {
 		answer, err := r.patch(ctx, id, change)
 		if err != nil {
