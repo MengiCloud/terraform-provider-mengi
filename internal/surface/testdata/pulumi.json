@@ -1,0 +1,243 @@
+{
+  "config": {
+    "variables": {
+      "apiKey": {
+        "description": "API key, created under Settings, API Key",
+        "secret": true,
+        "type": "string"
+      },
+      "apiUrl": {
+        "description": "Base URL of the Mengi Cloud API, ending ",
+        "type": "string"
+      }
+    }
+  },
+  "description": "Manage Mengi Cloud deployments, secrets ",
+  "functions": {
+    "mengi:index/getCluster:getCluster": {
+      "description": "Reads a Kubernetes cluster by its ID or ",
+      "inputs": {
+        "description": "A collection of arguments for invoking g",
+        "properties": {
+          "id": {
+            "description": "ID of the cluster. Exactly one of <span ",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the cluster, in lower case as th",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "outputs": {
+        "description": "A collection of values returned by getCl",
+        "properties": {
+          "id": {
+            "description": "ID of the cluster. Exactly one of <span ",
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the cluster, in lower case as th",
+            "type": "string"
+          },
+          "organizationId": {
+            "description": "ID of the organization that owns the clu",
+            "type": "string"
+          },
+          "region": {
+            "description": "Region the cluster runs in.\n",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "organizationId",
+          "region"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "name": "mengi",
+  "provider": {
+    "description": "The provider type for the mengi package.",
+    "inputProperties": {
+      "apiKey": {
+        "description": "API key, created under Settings, API Key",
+        "secret": true,
+        "type": "string"
+      },
+      "apiUrl": {
+        "description": "Base URL of the Mengi Cloud API, ending ",
+        "type": "string"
+      }
+    },
+    "methods": {
+      "terraformConfig": "pulumi:providers:mengi/terraformConfig"
+    },
+    "properties": {
+      "apiKey": {
+        "description": "API key, created under Settings, API Key",
+        "secret": true,
+        "type": "string"
+      },
+      "apiUrl": {
+        "description": "Base URL of the Mengi Cloud API, ending ",
+        "type": "string"
+      }
+    }
+  },
+  "resources": {
+    "mengi:index/deployment:Deployment": {
+      "description": "An application deployed to a Mengi Cloud",
+      "inputProperties": {
+        "clusterId": {
+          "description": "ID of the cluster the deployment runs on",
+          "type": "string"
+        },
+        "environmentVariables": {
+          "description": "Environment variables of the container.\n",
+          "items": {
+            "$ref": "#/types/mengi:index/DeploymentEnvironmentVariable:DeploymentEnvironmentVariable"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Name of the deployment.\n",
+          "type": "string"
+        },
+        "replicas": {
+          "description": "Number of instances to run. 0 suspends t",
+          "type": "integer"
+        }
+      },
+      "properties": {
+        "clusterId": {
+          "description": "ID of the cluster the deployment runs on",
+          "type": "string"
+        },
+        "environmentVariables": {
+          "description": "Environment variables of the container.\n",
+          "items": {
+            "$ref": "#/types/mengi:index/DeploymentEnvironmentVariable:DeploymentEnvironmentVariable"
+          },
+          "type": "array"
+        },
+        "name": {
+          "description": "Name of the deployment.\n",
+          "type": "string"
+        },
+        "organizationId": {
+          "description": "ID of the organization that owns the dep",
+          "type": "string"
+        },
+        "replicas": {
+          "description": "Number of instances to run. 0 suspends t",
+          "type": "integer"
+        },
+        "status": {
+          "description": "Status of the deployment, such as <span ",
+          "type": "string"
+        }
+      },
+      "required": [
+        "clusterId",
+        "name",
+        "organizationId",
+        "replicas",
+        "status"
+      ],
+      "requiredInputs": [
+        "clusterId",
+        "name"
+      ]
+    },
+    "mengi:index/secret:Secret": {
+      "description": "A secret of an organization, such as a p",
+      "inputProperties": {
+        "name": {
+          "description": "Name of the secret: upper-case letters, ",
+          "type": "string"
+        },
+        "organizationId": {
+          "description": "ID of the organization that owns the sec",
+          "type": "string"
+        },
+        "value": {
+          "description": "The secret value. Pulumi stores it in th",
+          "secret": true,
+          "type": "string"
+        },
+        "valueWo": {
+          "description": "**NOTE:** This field is write-only and i",
+          "secret": true,
+          "type": "string"
+        },
+        "valueWoVersion": {
+          "description": "Version of <span pulumi-lang-nodejs=\"`va",
+          "type": "integer"
+        }
+      },
+      "properties": {
+        "key": {
+          "description": "The key the <span pulumi-lang-nodejs=\"`s",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the secret: upper-case letters, ",
+          "type": "string"
+        },
+        "organizationId": {
+          "description": "ID of the organization that owns the sec",
+          "type": "string"
+        },
+        "value": {
+          "description": "The secret value. Pulumi stores it in th",
+          "secret": true,
+          "type": "string"
+        },
+        "valueWo": {
+          "description": "**NOTE:** This field is write-only and i",
+          "secret": true,
+          "type": "string"
+        },
+        "valueWoVersion": {
+          "description": "Version of <span pulumi-lang-nodejs=\"`va",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "organizationId"
+      ],
+      "requiredInputs": [
+        "name"
+      ]
+    }
+  },
+  "types": {
+    "mengi:index/DeploymentEnvironmentVariable:DeploymentEnvironmentVariable": {
+      "properties": {
+        "name": {
+          "description": "Environment variable name: letters, digi",
+          "type": "string"
+        },
+        "secretRef": {
+          "description": "Key of a stored secret to read the value",
+          "type": "string"
+        },
+        "value": {
+          "description": "Plain value. Exactly one of <span pulumi",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    }
+  }
+}

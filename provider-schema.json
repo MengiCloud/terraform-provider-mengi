@@ -1,0 +1,862 @@
+{
+  "format": 1,
+  "kind": "terraform",
+  "objects": {
+    "data source mengi_cluster": {
+      "autoscaling_enabled": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "cloud_provider": {
+        "type": "string",
+        "output": "optional"
+      },
+      "egress_ip": {
+        "type": "string",
+        "output": "optional"
+      },
+      "id": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "kubernetes_minor": {
+        "type": "string",
+        "output": "optional"
+      },
+      "kubernetes_version": {
+        "type": "string",
+        "output": "optional"
+      },
+      "max_nodes": {
+        "type": "number",
+        "output": "optional"
+      },
+      "min_nodes": {
+        "type": "number",
+        "output": "optional"
+      },
+      "name": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "organization_id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "region": {
+        "type": "string",
+        "output": "optional"
+      },
+      "server_type": {
+        "type": "string",
+        "output": "optional"
+      },
+      "status": {
+        "type": "string",
+        "output": "optional"
+      },
+      "tier": {
+        "type": "string",
+        "output": "optional"
+      }
+    },
+    "data source mengi_database": {
+      "backup_enabled": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "backup_retention_days": {
+        "type": "number",
+        "output": "optional"
+      },
+      "backup_schedule": {
+        "type": "string",
+        "output": "optional"
+      },
+      "cluster_id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "connection_host": {
+        "type": "string",
+        "output": "optional"
+      },
+      "connection_port": {
+        "type": "number",
+        "output": "optional"
+      },
+      "connection_secret_name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "cpu_request": {
+        "type": "number",
+        "output": "optional"
+      },
+      "database_name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "engine": {
+        "type": "string",
+        "output": "optional"
+      },
+      "engine_version": {
+        "type": "string",
+        "output": "optional"
+      },
+      "extensions": {
+        "type": "list(string)",
+        "output": "optional"
+      },
+      "external_access": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "external_host": {
+        "type": "string",
+        "output": "optional"
+      },
+      "id": {
+        "type": "string",
+        "input": "required",
+        "output": "optional"
+      },
+      "max_connections": {
+        "type": "number",
+        "output": "optional"
+      },
+      "memory_request_mb": {
+        "type": "number",
+        "output": "optional"
+      },
+      "name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "organization_id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "replicas": {
+        "type": "number",
+        "output": "optional"
+      },
+      "status": {
+        "type": "string",
+        "output": "optional"
+      },
+      "storage_size_gb": {
+        "type": "number",
+        "output": "optional"
+      },
+      "tier": {
+        "type": "string",
+        "output": "optional"
+      }
+    },
+    "data source mengi_deployment": {
+      "additional_ports": {
+        "type": "list(object)",
+        "output": "optional"
+      },
+      "additional_ports.name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "additional_ports.port": {
+        "type": "number",
+        "output": "optional"
+      },
+      "additional_ports.protocol": {
+        "type": "string",
+        "output": "optional"
+      },
+      "args": {
+        "type": "list(string)",
+        "output": "optional"
+      },
+      "backups": {
+        "type": "object",
+        "output": "optional"
+      },
+      "backups.enabled": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "backups.retention_days": {
+        "type": "number",
+        "output": "optional"
+      },
+      "backups.schedule": {
+        "type": "string",
+        "output": "optional"
+      },
+      "cluster_id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "command": {
+        "type": "list(string)",
+        "output": "optional"
+      },
+      "container_port": {
+        "type": "number",
+        "output": "optional"
+      },
+      "cpu_request": {
+        "type": "number",
+        "output": "optional"
+      },
+      "custom_domain": {
+        "type": "string",
+        "output": "optional"
+      },
+      "custom_values_yaml": {
+        "type": "string",
+        "output": "optional"
+      },
+      "deployment_type": {
+        "type": "string",
+        "output": "optional"
+      },
+      "docker_image": {
+        "type": "string",
+        "output": "optional"
+      },
+      "endpoint_url": {
+        "type": "string",
+        "output": "optional"
+      },
+      "environment_variables": {
+        "type": "list(object)",
+        "output": "optional"
+      },
+      "environment_variables.name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "environment_variables.secret_ref": {
+        "type": "string",
+        "output": "optional"
+      },
+      "environment_variables.value": {
+        "type": "string",
+        "output": "optional"
+      },
+      "failover_health_route": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "health_checks": {
+        "type": "object",
+        "output": "optional"
+      },
+      "health_checks.liveness": {
+        "type": "object",
+        "output": "optional"
+      },
+      "health_checks.liveness.enabled": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "health_checks.liveness.failure_threshold": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.liveness.initial_delay_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.liveness.path": {
+        "type": "string",
+        "output": "optional"
+      },
+      "health_checks.liveness.period_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.liveness.timeout_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.liveness.type": {
+        "type": "string",
+        "output": "optional"
+      },
+      "health_checks.readiness": {
+        "type": "object",
+        "output": "optional"
+      },
+      "health_checks.readiness.enabled": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "health_checks.readiness.failure_threshold": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.readiness.initial_delay_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.readiness.path": {
+        "type": "string",
+        "output": "optional"
+      },
+      "health_checks.readiness.period_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.readiness.timeout_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.readiness.type": {
+        "type": "string",
+        "output": "optional"
+      },
+      "health_checks.startup": {
+        "type": "object",
+        "output": "optional"
+      },
+      "health_checks.startup.enabled": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "health_checks.startup.failure_threshold": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.startup.initial_delay_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.startup.path": {
+        "type": "string",
+        "output": "optional"
+      },
+      "health_checks.startup.period_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.startup.timeout_seconds": {
+        "type": "number",
+        "output": "optional"
+      },
+      "health_checks.startup.type": {
+        "type": "string",
+        "output": "optional"
+      },
+      "helm_chart_name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "helm_chart_version": {
+        "type": "string",
+        "output": "optional"
+      },
+      "helm_ingress_values": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "helm_repo_url": {
+        "type": "string",
+        "output": "optional"
+      },
+      "https_redirect": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "id": {
+        "type": "string",
+        "input": "required",
+        "output": "optional"
+      },
+      "image_allow_tags": {
+        "type": "string",
+        "output": "optional"
+      },
+      "image_ignore_tags": {
+        "type": "string",
+        "output": "optional"
+      },
+      "image_update_constraint": {
+        "type": "string",
+        "output": "optional"
+      },
+      "image_update_strategy": {
+        "type": "string",
+        "output": "optional"
+      },
+      "memory_request_mb": {
+        "type": "number",
+        "output": "optional"
+      },
+      "name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "organization_id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "replicas": {
+        "type": "number",
+        "output": "optional"
+      },
+      "run_as_uid": {
+        "type": "number",
+        "output": "optional"
+      },
+      "status": {
+        "type": "string",
+        "output": "optional"
+      },
+      "storage_size_gb": {
+        "type": "number",
+        "output": "optional"
+      },
+      "volumes": {
+        "type": "list(object)",
+        "output": "optional"
+      },
+      "volumes.path": {
+        "type": "string",
+        "output": "optional"
+      },
+      "volumes.purpose": {
+        "type": "string",
+        "output": "optional"
+      },
+      "volumes.size_gb": {
+        "type": "number",
+        "output": "optional"
+      }
+    },
+    "data source mengi_organization": {
+      "id": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "is_personal": {
+        "type": "bool",
+        "output": "optional"
+      },
+      "name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "role": {
+        "type": "string",
+        "output": "optional"
+      },
+      "slug": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      }
+    },
+    "provider": {
+      "api_key": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "sensitive": true
+      },
+      "api_url": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      }
+    },
+    "resource mengi_deployment": {
+      "additional_ports": {
+        "type": "list(object)",
+        "input": "optional",
+        "output": "optional"
+      },
+      "additional_ports.name": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "additional_ports.port": {
+        "type": "number",
+        "input": "required",
+        "output": "optional"
+      },
+      "additional_ports.protocol": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "args": {
+        "type": "list(string)",
+        "input": "optional",
+        "output": "optional"
+      },
+      "backups": {
+        "type": "object",
+        "input": "optional",
+        "output": "optional"
+      },
+      "backups.enabled": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "backups.retention_days": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "backups.schedule": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "cluster_id": {
+        "type": "string",
+        "input": "required",
+        "output": "optional",
+        "replaces": true
+      },
+      "command": {
+        "type": "list(string)",
+        "input": "optional",
+        "output": "optional"
+      },
+      "container_port": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "cpu_request": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "custom_domain": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "custom_values_yaml": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "deployment_type": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "docker_image": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "endpoint_url": {
+        "type": "string",
+        "output": "optional"
+      },
+      "environment_variables": {
+        "type": "list(object)",
+        "input": "optional",
+        "output": "optional"
+      },
+      "environment_variables.name": {
+        "type": "string",
+        "input": "required",
+        "output": "optional"
+      },
+      "environment_variables.secret_ref": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "environment_variables.value": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "failover_health_route": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks": {
+        "type": "object",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.liveness": {
+        "type": "object",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.liveness.enabled": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.liveness.failure_threshold": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.liveness.initial_delay_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.liveness.path": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.liveness.period_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.liveness.timeout_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.liveness.type": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.readiness": {
+        "type": "object",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.readiness.enabled": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.readiness.failure_threshold": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.readiness.initial_delay_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.readiness.path": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.readiness.period_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.readiness.timeout_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.readiness.type": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.startup": {
+        "type": "object",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.startup.enabled": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.startup.failure_threshold": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.startup.initial_delay_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.startup.path": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.startup.period_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.startup.timeout_seconds": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "health_checks.startup.type": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "helm_chart_name": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "helm_chart_version": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "helm_ingress_values": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "helm_repo_url": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "https_redirect": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "image_allow_tags": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "image_ignore_tags": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "image_update_constraint": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "image_update_strategy": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "memory_request_mb": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "name": {
+        "type": "string",
+        "input": "required",
+        "output": "optional"
+      },
+      "organization_id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "replicas": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "run_as_uid": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "status": {
+        "type": "string",
+        "output": "optional"
+      },
+      "storage_size_gb": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "volumes": {
+        "type": "list(object)",
+        "input": "optional",
+        "output": "optional"
+      },
+      "volumes.path": {
+        "type": "string",
+        "input": "required",
+        "output": "optional"
+      },
+      "volumes.purpose": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "volumes.size_gb": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      }
+    },
+    "resource mengi_secret": {
+      "id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "key": {
+        "type": "string",
+        "output": "optional"
+      },
+      "name": {
+        "type": "string",
+        "input": "required",
+        "output": "optional",
+        "replaces": true
+      },
+      "organization_id": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "value": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "sensitive": true
+      },
+      "value_wo": {
+        "type": "string",
+        "input": "optional",
+        "sensitive": true
+      },
+      "value_wo_version": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      }
+    }
+  }
+}

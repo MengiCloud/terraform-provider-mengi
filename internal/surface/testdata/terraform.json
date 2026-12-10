@@ -1,0 +1,250 @@
+{
+  "format": 1,
+  "kind": "terraform",
+  "objects": {
+    "data source mengi_cluster": {
+      "id": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "name": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "organization_id": {
+        "output": "optional",
+        "type": "string"
+      },
+      "region": {
+        "output": "optional",
+        "type": "string"
+      }
+    },
+    "provider": {
+      "api_key": {
+        "input": "optional",
+        "output": "optional",
+        "sensitive": true,
+        "type": "string"
+      },
+      "api_url": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      }
+    },
+    "resource mengi_deployment": {
+      "cluster_id": {
+        "input": "required",
+        "output": "optional",
+        "replaces": true,
+        "type": "string"
+      },
+      "deployment_type": {
+        "input": "optional",
+        "output": "optional",
+        "replaces": true,
+        "type": "string"
+      },
+      "environment_variables": {
+        "input": "optional",
+        "output": "optional",
+        "type": "list(object)"
+      },
+      "environment_variables.name": {
+        "input": "required",
+        "output": "optional",
+        "type": "string"
+      },
+      "environment_variables.secret_ref": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "environment_variables.value": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "health_checks": {
+        "input": "optional",
+        "output": "optional",
+        "type": "object"
+      },
+      "health_checks.liveness": {
+        "input": "optional",
+        "output": "optional",
+        "type": "object"
+      },
+      "health_checks.liveness.enabled": {
+        "input": "optional",
+        "output": "optional",
+        "type": "bool"
+      },
+      "health_checks.liveness.failure_threshold": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.liveness.initial_delay_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.liveness.path": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "health_checks.liveness.period_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.liveness.timeout_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.liveness.type": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "health_checks.readiness": {
+        "input": "optional",
+        "output": "optional",
+        "type": "object"
+      },
+      "health_checks.readiness.enabled": {
+        "input": "optional",
+        "output": "optional",
+        "type": "bool"
+      },
+      "health_checks.readiness.failure_threshold": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.readiness.initial_delay_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.readiness.path": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "health_checks.readiness.period_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.readiness.timeout_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.readiness.type": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "health_checks.startup": {
+        "input": "optional",
+        "output": "optional",
+        "type": "object"
+      },
+      "health_checks.startup.enabled": {
+        "input": "optional",
+        "output": "optional",
+        "type": "bool"
+      },
+      "health_checks.startup.failure_threshold": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.startup.initial_delay_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.startup.path": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "health_checks.startup.period_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.startup.timeout_seconds": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      },
+      "health_checks.startup.type": {
+        "input": "optional",
+        "output": "optional",
+        "type": "string"
+      },
+      "id": {
+        "output": "optional",
+        "type": "string"
+      },
+      "name": {
+        "input": "required",
+        "output": "optional",
+        "type": "string"
+      },
+      "replicas": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      }
+    },
+    "resource mengi_secret": {
+      "id": {
+        "output": "optional",
+        "type": "string"
+      },
+      "key": {
+        "output": "optional",
+        "type": "string"
+      },
+      "name": {
+        "input": "required",
+        "output": "optional",
+        "replaces": true,
+        "type": "string"
+      },
+      "organization_id": {
+        "input": "optional",
+        "output": "optional",
+        "replaces": true,
+        "type": "string"
+      },
+      "value": {
+        "input": "optional",
+        "output": "optional",
+        "sensitive": true,
+        "type": "string"
+      },
+      "value_wo": {
+        "input": "optional",
+        "sensitive": true,
+        "type": "string"
+      },
+      "value_wo_version": {
+        "input": "optional",
+        "output": "optional",
+        "type": "number"
+      }
+    }
+  }
+}
