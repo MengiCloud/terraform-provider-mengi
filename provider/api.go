@@ -78,9 +78,10 @@ func errorDetail(body []byte) string {
 		Detail json.RawMessage `json:"detail"`
 	}
 	if json.Unmarshal(body, &e) != nil || len(e.Detail) == 0 {
-		text := strings.TrimSpace(string(body))
+		text := validUTF8(strings.TrimSpace(string(body)))
 		if len(text) > maxErrorBody {
-			text = text[:maxErrorBody] + "…"
+			// Not inside a character: drop the part of one the cut leaves.
+			text = strings.ToValidUTF8(text[:maxErrorBody], "") + "…"
 		}
 		return text
 	}
@@ -107,5 +108,10 @@ func errorDetail(body []byte) string {
 		}
 		return strings.Join(parts, "; ")
 	}
-	return string(e.Detail)
+	return validUTF8(string(e.Detail))
 }
+
+// validUTF8 replaces what is not UTF-8 in an API's answer: Terraform refuses
+// a diagnostic that is not, and with it the whole answer of the provider,
+// including the state of an apply.
+func validUTF8(s string) string { return strings.ToValidUTF8(s, "\uFFFD") }
