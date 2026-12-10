@@ -3,10 +3,17 @@ package provider
 import (
 	"errors"
 	"fmt"
+	"io"
+	"log"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestAPIErrorSaysWhatTheAPISaid(t *testing.T) {
@@ -46,21 +53,92 @@ func TestSecretImportID(t *testing.T) {
 	}
 }
 
+// get makes one request with a real HTTP client, so the errors retryable
+// sees are the ones the network gives.
+func get(t *testing.T, client *http.Client, url string) error {
+	t.Helper()
+	resp, err := client.Get(url)
+	if err == nil {
+		resp.Body.Close()
+		t.Fatalf("GET %s succeeded; want a transport error", url)
+	}
+	return fmt.Errorf("read deployment: %w", err)
+}
+
+// A poll that failed on the way may pass when repeated; one that can never
+// pass, such as a wrong api_url or an untrusted certificate, must fail the
+// apply at once instead of waiting out the timeout.
 func TestRetryable(t *testing.T) {
-	lost := &url.Error{Op: "Get", URL: "http://api/x", Err: errors.New("connection reset by peer")}
+	refused := func(t *testing.T) error {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := l.Addr().String()
+		l.Close()
+		return get(t, http.DefaultClient, "http://"+addr+"/")
+	}
+	untrusted := func(t *testing.T) error {
+		server := httptest.NewUnstartedServer(http.NotFoundHandler())
+		server.Config.ErrorLog = log.New(io.Discard, "", 0) // the refused handshake
+		server.StartTLS()
+		defer server.Close()
+		return get(t, http.DefaultClient, server.URL)
+	}
+	hungUp := func(t *testing.T) error { // the server closes the connection without answering
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer l.Close()
+		go func() {
+			if c, err := l.Accept(); err == nil {
+				c.Close()
+			}
+		}()
+		return get(t, &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}, "http://"+l.Addr().String()+"/")
+	}
+	timedOut := func(t *testing.T) error {
+		release := make(chan struct{})
+		server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+		defer server.Close()
+		defer close(release)
+		return get(t, &http.Client{Timeout: 10 * time.Millisecond}, server.URL)
+	}
+	wrongScheme := func(t *testing.T) error { return get(t, http.DefaultClient, "ftp://127.0.0.1/") }
+	wrap := func(err error) func(*testing.T) error {
+		return func(*testing.T) error {
+			return fmt.Errorf("read deployment: %w", &url.Error{Op: "Get", URL: "https://api.mengi.cloud/api/v1/x", Err: err})
+		}
+	}
+	answered := func(status int) func(*testing.T) error {
+		return func(*testing.T) error { return apiError("read deployment", status, nil) }
+	}
+	reset := wrap(&net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)})
 	for _, c := range []struct {
 		name string
-		err  error
+		err  func(*testing.T) error
 		want bool
 	}{
-		{"lost on the way", fmt.Errorf("read deployment: %w", lost), true},
-		{"bad gateway", apiError("read deployment", http.StatusBadGateway, nil), true},
-		{"rate limited", apiError("read deployment", http.StatusTooManyRequests, nil), true},
-		{"refused", apiError("read deployment", http.StatusForbidden, nil), false},
-		{"unreadable answer", errors.New("json: cannot unmarshal string into Go value"), false},
+		{"server error", answered(http.StatusBadGateway), true},
+		{"rate limited", answered(http.StatusTooManyRequests), true},
+		{"timeout", timedOut, true},
+		{"connection reset", reset, true},
+		{"connection closed without an answer", hungUp, true},
+		{"temporary DNS failure", wrap(&net.DNSError{Err: "server misbehaving", Name: "api.mengi.cloud", IsTemporary: true}), true},
+		{"DNS timeout", wrap(&net.DNSError{Err: "i/o timeout", Name: "api.mengi.cloud", IsTimeout: true}), true},
+		{"refused request", answered(http.StatusForbidden), false},
+		{"connection refused", refused, false},
+		{"untrusted certificate", untrusted, false},
+		{"no such host", wrap(&net.DNSError{Err: "no such host", Name: "api.mengi.clod", IsNotFound: true}), false},
+		{"not an http URL", wrongScheme, false},
+		{"unreadable answer", func(*testing.T) error { return errors.New("json: cannot unmarshal string into Go value") }, false},
 	} {
-		if got := retryable(c.err); got != c.want {
-			t.Errorf("%s: retryable(%v) = %v; want %v", c.name, c.err, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			err := c.err(t)
+			if got := retryable(err); got != c.want {
+				t.Errorf("retryable(%v) = %v; want %v", err, got, c.want)
+			}
+		})
 	}
 }
