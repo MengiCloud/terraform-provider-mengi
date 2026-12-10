@@ -236,6 +236,12 @@ func (r *secretResource) Read(ctx context.Context, req resource.ReadRequest, res
 	case status == http.StatusNotFound:
 		resp.State.RemoveResource(ctx)
 		return
+	case !found && status >= 200 && status < 300:
+		// Not the API's answer as the client reads it, but it may hold the
+		// value all the same: leave it out.
+		resp.Diagnostics.AddError("Cannot read the secret",
+			fmt.Sprintf("read secret %s: HTTP %d, but the answer is not the API's JSON", name, status))
+		return
 	case !found:
 		resp.Diagnostics.AddError("Cannot read the secret", apiError("read secret "+name, status, body).Error())
 		return
