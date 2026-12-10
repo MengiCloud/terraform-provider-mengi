@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -100,6 +101,9 @@ func TestRetryable(t *testing.T) {
 		defer l.Close()
 		go func() {
 			if c, err := l.Accept(); err == nil {
+				// After the request: closed before it, the client may fail
+				// with "server closed idle connection" instead.
+				_, _ = http.ReadRequest(bufio.NewReader(c))
 				c.Close()
 			}
 		}()
