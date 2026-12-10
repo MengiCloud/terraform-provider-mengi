@@ -2,12 +2,17 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
@@ -180,5 +185,114 @@ func accNotInState(secret string) resource.TestCheckFunc {
 			}
 		}
 		return nil
+	}
+}
+
+const (
+	testPersonalOrgID = "11111111-1111-4111-8111-111111111111"
+	testTeamOrgID     = "22222222-2222-4222-8222-222222222222"
+)
+
+// secretsAPI is an API whose secret create answers without organization_id,
+// which the spec allows. It records the requests it gets.
+type secretsAPI struct {
+	*httptest.Server
+	mu       sync.Mutex
+	requests []string // "METHOD /path?query"
+}
+
+func newSecretsAPI(t *testing.T, organizations http.HandlerFunc) *secretsAPI {
+	api := &secretsAPI{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/secrets", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Name string }
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		fmt.Fprintf(w, `{"name": %q, "key": %q}`, body.Name, body.Name)
+	})
+	mux.HandleFunc("GET /api/v1/organizations", organizations)
+	mux.HandleFunc("DELETE /api/v1/secrets/{name}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"message": "deleted"}`)
+	})
+	api.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		api.mu.Lock()
+		api.requests = append(api.requests, r.Method+" "+r.URL.RequestURI())
+		api.mu.Unlock()
+		mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(api.Close)
+	return api
+}
+
+func (a *secretsAPI) got(request string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, r := range a.requests {
+		if r == request {
+			return true
+		}
+	}
+	return false
+}
+
+func listOrganizations(w http.ResponseWriter, _ *http.Request) {
+	org := func(id, slug string, personal bool) string {
+		return fmt.Sprintf(`{"id": %q, "slug": %q, "name": %q, "is_personal": %t, "is_system": false,
+			"avatar_url": null, "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-01T00:00:00Z"}`,
+			id, slug, slug, personal)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	fmt.Fprintf(w, `{"organizations": [%s, %s], "total": 2}`,
+		org(testTeamOrgID, "team", false), org(testPersonalOrgID, "personal", true))
+}
+
+func stringAttr(t *testing.T, attrs map[string]tftypes.Value, name string) string {
+	t.Helper()
+	var s string
+	if v, ok := attrs[name]; !ok || !v.IsKnown() || v.IsNull() {
+		t.Fatalf("%s = %v; want a known string", name, attrs[name])
+	} else if err := v.As(&s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// organization_id left out lands the secret in the personal organization;
+// the state says so even when the create's answer does not.
+func TestSecretWithoutOrganizationIsThePersonalOrganizations(t *testing.T) {
+	api := newSecretsAPI(t, listOrganizations)
+	attrs, diags := createResource(t, api.URL+"/api/v1", "mengi_secret",
+		map[string]any{"name": "DB_PASSWORD", "value": "s3cret"})
+	if errs := errorsAt(diags, ""); len(errs) > 0 {
+		t.Fatalf("create: %v", errs)
+	}
+	if got := stringAttr(t, attrs, "organization_id"); got != testPersonalOrgID {
+		t.Errorf("organization_id = %q; want the personal organization %s", got, testPersonalOrgID)
+	}
+	if got := stringAttr(t, attrs, "id"); got != testPersonalOrgID+"/DB_PASSWORD" {
+		t.Errorf("id = %q; want %s/DB_PASSWORD", got, testPersonalOrgID)
+	}
+}
+
+// A secret whose organization cannot be found out is not left behind
+// untracked: the create deletes it again and fails.
+func TestSecretWhoseOrganizationIsUnknownIsDeleted(t *testing.T) {
+	api := newSecretsAPI(t, func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"detail": "unavailable"}`, http.StatusServiceUnavailable)
+	})
+	attrs, diags := createResource(t, api.URL+"/api/v1", "mengi_secret",
+		map[string]any{"name": "DB_PASSWORD", "value": "s3cret"})
+	if len(errorsAt(diags, "")) == 0 {
+		t.Fatalf("create succeeded with state %v; want an error", attrs)
+	}
+	if attrs != nil {
+		t.Errorf("state %v saved; want none", attrs)
+	}
+	// Without organization_id, as it was created: the API resolves both to
+	// the same organization.
+	if !api.got("DELETE /api/v1/secrets/DB_PASSWORD") {
+		t.Errorf("requests %v; want the secret deleted again", api.requests)
 	}
 }

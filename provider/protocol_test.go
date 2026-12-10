@@ -172,3 +172,57 @@ func errorsAt(diags []*tfprotov6.Diagnostic, name string) []string {
 	}
 	return found
 }
+
+// createResource plans and applies a create of typeName the way Terraform
+// does, with the provider talking to the API at apiURL. It returns the new
+// state's attributes (nil when the apply saved none) and the diagnostics of
+// the apply.
+func createResource(t *testing.T, apiURL, typeName string, config map[string]any) (map[string]tftypes.Value, []*tfprotov6.Diagnostic) {
+	t.Helper()
+	ctx := context.Background()
+	server := protocolServer(t)
+	schemas := providerSchemas(t)
+	providerType := schemas.Provider.ValueType()
+	configured, err := server.ConfigureProvider(ctx, &tfprotov6.ConfigureProviderRequest{
+		Config: dynamicValue(t, providerType, configValue(t, "provider", providerType,
+			map[string]any{"api_url": apiURL, "api_key": "test-key"})),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := errorsAt(configured.Diagnostics, ""); len(errs) > 0 {
+		t.Fatalf("configure: %v", errs)
+	}
+	typ := schemas.ResourceSchemas[typeName].ValueType()
+	cfg := dynamicValue(t, typ, configValue(t, typeName, typ, config))
+	none := dynamicValue(t, typ, tftypes.NewValue(typ, nil))
+	plan, err := server.PlanResourceChange(ctx, &tfprotov6.PlanResourceChangeRequest{
+		TypeName: typeName, PriorState: none, ProposedNewState: cfg, Config: cfg,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := errorsAt(plan.Diagnostics, ""); len(errs) > 0 {
+		t.Fatalf("plan: %v", errs)
+	}
+	applied, err := server.ApplyResourceChange(ctx, &tfprotov6.ApplyResourceChangeRequest{
+		TypeName: typeName, PriorState: none, PlannedState: plan.PlannedState, Config: cfg,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if applied.NewState == nil {
+		return nil, applied.Diagnostics
+	}
+	state, err := applied.NewState.Unmarshal(typ)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attrs map[string]tftypes.Value
+	if !state.IsNull() {
+		if err := state.As(&attrs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return attrs, applied.Diagnostics
+}
