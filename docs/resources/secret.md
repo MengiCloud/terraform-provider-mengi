@@ -46,7 +46,7 @@ resource "mengi_secret" "api_token" {
 > **NOTE**: [Write-only arguments](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments) are supported in Terraform 1.11 and later.
 
 - `organization_id` (String) ID of the organization that owns the secret. Defaults to the personal organization of the API key's user. Changing it replaces the secret.
-- `value` (String, Sensitive) The secret value. Terraform stores it in the state, and a change made outside Terraform shows in the next plan. Exactly one of `value` and `value_wo` must be set.
+- `value` (String, Sensitive) The secret value. Terraform stores it in the state, and a change made outside Terraform shows in the next plan. An import does not read it, so the first apply after an import sends it again. Exactly one of `value` and `value_wo` must be set.
 - `value_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The secret value, write-only: Terraform sends it to the API but never stores it in the plan or the state. Needs Terraform 1.11 or later, or OpenTofu 1.11 or later. Terraform cannot see a change to it, so change `value_wo_version` to send a new value.
 - `value_wo_version` (Number) Version of `value_wo`. Changing it, for example incrementing it, sends the current `value_wo` to the API. Required with `value_wo`.
 

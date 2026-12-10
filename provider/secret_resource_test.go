@@ -52,9 +52,12 @@ resource "mengi_secret" "test" {
 				),
 			},
 			{
-				ResourceName:      secretAddress,
-				ImportState:       true,
-				ImportStateVerify: true,
+				// An import does not read the value: the configuration may
+				// set it with value_wo.
+				ResourceName:            secretAddress,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"value"},
 			},
 			{
 				// Changed outside Terraform: the next plan sets it back.
@@ -108,6 +111,13 @@ resource "mengi_secret" "test" {
 					accNotInState("write-only one"),
 				),
 				ConfigStateChecks: notStored,
+			},
+			{
+				// The import leaves the value out of the state too.
+				ResourceName:            secretAddress,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"value_wo_version"},
 			},
 			{
 				// Terraform cannot see a new write-only value: same version,

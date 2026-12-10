@@ -43,9 +43,12 @@ type secretModel struct {
 	Key            types.String `tfsdk:"key"`
 }
 
-// writeOnly reports whether the value is managed through value_wo, which
-// Terraform never stores, so it cannot be compared with the API's.
-func (m secretModel) writeOnly() bool { return !m.ValueWOVersion.IsNull() }
+// tracksValue reports whether the state holds the secret's value, which Read
+// then compares with the API's so that a change made outside Terraform
+// shows. A secret set through value_wo has none, and neither has one just
+// imported: the import cannot tell whether the configuration sets value or
+// value_wo, which must never reach the state.
+func (m secretModel) tracksValue() bool { return !m.Value.IsNull() }
 
 // secretID is the resource and import ID: <organization_id>/<NAME>.
 func secretID(organizationID, name string) string { return organizationID + "/" + name }
@@ -106,7 +109,8 @@ func (r *secretResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				Optional:  true,
 				Sensitive: true,
 				Description: "The secret value. Terraform stores it in the state, and a change made outside " +
-					"Terraform shows in the next plan. Exactly one of `value` and `value_wo` must be set.",
+					"Terraform shows in the next plan. An import does not read it, so the first apply after an " +
+					"import sends it again. Exactly one of `value` and `value_wo` must be set.",
 				Validators: []validator.String{stringvalidator.ExactlyOneOf(path.MatchRoot("value_wo"))},
 			},
 			"value_wo": schema.StringAttribute{
@@ -191,7 +195,7 @@ func (r *secretResource) Read(ctx context.Context, req resource.ReadRequest, res
 	name := state.Name.ValueString()
 	var status int
 	var body []byte
-	if state.writeOnly() {
+	if !state.tracksValue() {
 		out, err := r.api.GetSecretApiV1SecretsSecretNameGetWithResponse(ctx, name,
 			&client.GetSecretApiV1SecretsSecretNameGetParams{OrganizationId: &org})
 		if err != nil {
