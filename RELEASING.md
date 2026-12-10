@@ -1,0 +1,72 @@
+# Releasing
+
+Releases go to the Terraform Registry (and the OpenTofu Registry, which
+mirrors GitHub releases) as `mengicloud/mengi`. The workflow
+`.github/workflows/release.yml` makes them; nobody builds or tags by hand.
+
+## How the version is chosen
+
+`provider-schema.json` describes what the provider offers: every resource,
+data source and provider argument, its type, whether it must or can be set,
+whether it is sensitive, and whether changing it replaces the resource
+(`make generate` rewrites it; CI fails when it is stale).
+`scripts/next-version.sh` compares it with the one of the last release tag:
+
+| Change since the last release | 1.0 and later | Before 1.0 |
+| --- | --- | --- |
+| Breaking: a resource, data source or attribute removed or renamed, a new required argument, a type change, an argument that now replaces the resource, can no longer be set or becomes sensitive | major | minor |
+| Any other schema change, such as a new resource or optional argument | minor | patch |
+| No schema change | patch | patch |
+
+The first release is v0.1.0. Before 1.0, users who pin `~> 0.N.0` never get
+a breaking change. The job summary of every run lists each change and
+whether it is breaking.
+
+## How a release flows
+
+1. Every pull request runs the Release workflow's dry run: it computes the
+   version the next release gets, builds the release files of that version,
+   signs `SHA256SUMS` with a key generated in the job, checks the files as the
+   registry needs them, and has Terraform and OpenTofu install the provider
+   from them through the registry protocol and plan the docs' example against
+   an offline Mengi Cloud stack. Nothing is published.
+2. To release main: Actions, Release, Run workflow, branch main, with
+   "dry_run" ticked. Read the version and the changes in the run's summary.
+3. Run it again with "dry_run" unticked. After the dry run passes again, the
+   run waits for approval in the environment `release`. Approve it.
+4. The run tags `vX.Y.Z`, builds and signs the files with the release key,
+   uploads them to a draft GitHub release, checks them again and publishes
+   the release. The registries pick it up within minutes.
+
+Pushing a tag `vX.Y.Z` on main also starts a release, but only if it is the
+version the changes call for; otherwise the run fails and the tag must be
+deleted. A failed release is finished by running it again: it reuses its tag
+and draft release.
+
+## What Rick does once
+
+1. Signing key. Create an RSA key (the Terraform Registry takes RSA and DSA
+   keys only) with a passphrase, and keep both in 1Password:
+
+   ```sh
+   gpg --quick-gen-key 'Mengi Cloud <security@mengi.cloud>' rsa4096 sign never
+   gpg --armor --export-secret-keys <fingerprint>   # GPG_PRIVATE_KEY
+   gpg --armor --export <fingerprint>               # the public key, for the registries
+   ```
+
+   In GitHub, Settings, Environments, `release`, add the environment secrets
+   `GPG_PRIVATE_KEY` (the exported private key) and `PASSPHRASE`. Environment
+   secrets, not repository secrets: only a release job you approved can read
+   them. The environment exists already, with rvdh as its required reviewer.
+2. First release: run the workflow as above. It needs the repository secret
+   `MENGICLOUD_READ_TOKEN`, which the acceptance tests use already.
+3. Terraform Registry: sign in at https://registry.terraform.io with a GitHub
+   account that is an owner of the MengiCloud organization. Under User
+   Settings, Signing Keys, add the public key for the namespace `mengicloud`.
+   Then Publish, Provider, choose MengiCloud and `terraform-provider-mengi`,
+   and publish. The registry adds a webhook to the repository and from then on
+   picks up every release.
+4. OpenTofu Registry: open the "Submit new provider" issue at
+   https://github.com/opentofu/registry/issues/new/choose for
+   `MengiCloud/terraform-provider-mengi`, and the "Submit new provider signing
+   key" issue for the namespace `mengicloud` with the public key.
