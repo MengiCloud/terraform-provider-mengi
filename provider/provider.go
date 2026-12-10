@@ -103,12 +103,20 @@ func newClient(apiURL, apiKey, userAgent string) (*client.ClientWithResponses, e
 		return nil, err
 	}
 	return client.NewClientWithResponses(server,
-		client.WithHTTPClient(&http.Client{Timeout: requestTimeout}),
+		client.WithHTTPClient(&http.Client{Timeout: requestTimeout, CheckRedirect: refuseRedirect}),
 		client.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
 			r.Header.Set("Authorization", "Bearer "+apiKey)
 			r.Header.Set("User-Agent", userAgent)
 			return nil
 		}))
+}
+
+// refuseRedirect stops at a redirect, which the API does not send: Go would
+// send the request body, a secret's value included, to wherever it points,
+// and the API key too when it points to the same host name, whatever the
+// port or scheme.
+func refuseRedirect(req *http.Request, _ []*http.Request) error {
+	return fmt.Errorf("the API redirected to %s; set api_url to the URL the API answers on", req.URL.Redacted())
 }
 
 // serverURL turns the documented API URL (…/api/v1) into the generated
