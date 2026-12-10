@@ -9,11 +9,11 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// A job that checks out with a token and then runs code from the pull
-// request lets that code read the token, if the checkout leaves it in the
-// clone's .git/config, which is actions/checkout's default.
+// actions/checkout leaves the token it was given, github.token when none,
+// in the clone's .git/config by default, where the code from the pull
+// request that the job runs next can read it.
 func TestCheckoutsDoNotKeepTheirToken(t *testing.T) {
-	files, err := filepath.Glob(".gitea/workflows/*.yml")
+	files, err := filepath.Glob(".github/workflows/*.yml")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no workflows found: %v", err)
 	}
@@ -35,11 +35,11 @@ func TestCheckoutsDoNotKeepTheirToken(t *testing.T) {
 		}
 		for name, job := range workflow.Jobs {
 			for i, step := range job.Steps {
-				if !strings.HasPrefix(step.Uses, "actions/checkout@") || step.With["token"] == "" {
+				if !strings.HasPrefix(step.Uses, "actions/checkout@") {
 					continue
 				}
 				if step.With["persist-credentials"] != "false" {
-					t.Errorf("%s: job %s, step %d checks out with a token but keeps it: set persist-credentials: false",
+					t.Errorf("%s: job %s, step %d keeps its token in the clone: set persist-credentials: false",
 						file, name, i+1)
 				}
 			}
