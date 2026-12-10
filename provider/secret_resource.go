@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -154,18 +155,25 @@ func (r *secretResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 	body := client.SecretCreate{Name: plan.Name.ValueString(), Value: valueToSend(plan, config)}
+	var owner *uuid.UUID // nil: the API's default, the personal organization
 	if !plan.OrganizationID.IsUnknown() {
-		body.OrganizationId = nullable.NewNullableWithValue(uuid.MustParse(plan.OrganizationID.ValueString()))
+		id := uuid.MustParse(plan.OrganizationID.ValueString())
+		owner = &id
+		body.OrganizationId = nullable.NewNullableWithValue(id)
 	}
-	out, err := r.api.CreateSecretApiV1SecretsPostWithResponse(ctx, body)
-	if err == nil && out.JSON201 == nil {
-		err = apiError("create secret", out.StatusCode(), out.Body)
-	}
-	if err != nil {
+	rsp, err := r.api.CreateSecretApiV1SecretsPost(ctx, body)
+	created, err := readCreated("create secret", rsp, err,
+		func(s *client.SecretResponse) bool { return s.Name != "" && s.Key != "" })
+	var unconfirmed *unconfirmedCreate
+	switch {
+	case errors.As(err, &unconfirmed):
+		resp.Diagnostics.AddError("Cannot create the secret", untrackedSecret(ctx, r.api, body.Name, owner,
+			fmt.Sprintf("Creating the secret %s: %s.", body.Name, err)))
+		return
+	case err != nil:
 		resp.Diagnostics.AddError("Cannot create the secret", err.Error())
 		return
 	}
-	created := out.JSON201
 	if org, err := created.OrganizationId.Get(); err == nil {
 		plan.OrganizationID = types.StringValue(org)
 	}
@@ -174,7 +182,9 @@ func (r *secretResource) Create(ctx context.Context, req resource.CreateRequest,
 		// secret created without one, without saying so.
 		org, err := personalOrganizationID(ctx, r.api)
 		if err != nil {
-			resp.Diagnostics.AddError("Cannot create the secret", untrackedSecret(ctx, r.api, created.Name, err))
+			resp.Diagnostics.AddError("Cannot create the secret", untrackedSecret(ctx, r.api, created.Name, nil,
+				fmt.Sprintf("The API created the secret %s without saying which organization owns it, and finding "+
+					"the personal organization failed: %s. Setting organization_id avoids this.", created.Name, err)))
 			return
 		}
 		plan.OrganizationID = types.StringValue(org)
@@ -281,19 +291,18 @@ func deleteSecret(ctx context.Context, api *client.ClientWithResponses, name str
 	return err
 }
 
-// untrackedSecret deletes a secret just created without organization_id
-// whose organization could not be found out, so the state cannot hold it,
-// and says what happened. Deleted without organization_id too, it is
-// deleted from the organization the API created it in.
-func untrackedSecret(ctx context.Context, api *client.ClientWithResponses, name string, cause error) string {
-	what := fmt.Sprintf("The API created the secret %s without saying which organization owns it, and finding "+
-		"the personal organization failed: %s.", name, cause)
+// untrackedSecret deletes a secret just created that the state cannot hold,
+// and says what happened, what, and whether the delete worked. It names the
+// organization the create named, org, or none when that named none: the API
+// resolves both to the same one.
+func untrackedSecret(ctx context.Context, api *client.ClientWithResponses, name string, org *uuid.UUID,
+	what string) string {
 	if err := deleteSecret(context.WithoutCancel(ctx), api, name,
-		&client.DeleteSecretApiV1SecretsSecretNameDeleteParams{}); err != nil {
+		&client.DeleteSecretApiV1SecretsSecretNameDeleteParams{OrganizationId: org}); err != nil {
 		return fmt.Sprintf("%s\n\nDeleting the secret again failed too: %s. Delete it, or import it, before "+
 			"applying again.", what, err)
 	}
-	return what + "\n\nThe secret was deleted again. Apply again, or set organization_id."
+	return what + "\n\nThe secret was deleted again, so nothing is left behind. Apply again."
 }
 
 func (r *secretResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {

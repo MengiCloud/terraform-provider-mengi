@@ -45,6 +45,47 @@ func (e *apiStatusError) Error() string {
 	return fmt.Sprintf("%s: HTTP %d: %s", e.op, e.status, e.detail)
 }
 
+// unconfirmedCreate is a create the API accepted, with a 2xx status, whose
+// answer does not identify what it created: the answer cannot be read, or
+// lacks the object's identity. Unlike a refused create, the object may exist.
+type unconfirmedCreate struct {
+	status int
+	cause  string
+}
+
+func (e *unconfirmedCreate) Error() string {
+	return fmt.Sprintf("the API accepted it (HTTP %d), but %s", e.status, e.cause)
+}
+
+// readCreated reads the answer to a create, as the client's send method
+// returned it, into T. A 2xx answer that cannot be read, or whose T is not
+// identified, is an *unconfirmedCreate; the generated parser would return
+// only its error, which a caller cannot tell from a refused create.
+func readCreated[T any](op string, rsp *http.Response, err error, identified func(*T) bool) (*T, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rsp.Body.Close() }()
+	body, err := io.ReadAll(rsp.Body)
+	if rsp.StatusCode < 200 || rsp.StatusCode > 299 {
+		if err != nil {
+			return nil, err
+		}
+		return nil, apiError(op, rsp.StatusCode, body)
+	}
+	var created T
+	if err == nil {
+		err = json.Unmarshal(body, &created)
+	}
+	switch {
+	case err != nil:
+		return nil, &unconfirmedCreate{rsp.StatusCode, "its answer cannot be read: " + err.Error()}
+	case !identified(&created):
+		return nil, &unconfirmedCreate{rsp.StatusCode, "its answer does not identify what it created"}
+	}
+	return &created, nil
+}
+
 // retryable reports whether a failed API call may succeed when repeated: the
 // request or its answer was lost on the way, or the API was briefly unable
 // to answer. Anything else fails at once, so that a wrong api_url or an

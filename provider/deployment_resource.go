@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -518,16 +519,24 @@ func (r *deploymentResource) Create(ctx context.Context, req resource.CreateRequ
 		resp.Diagnostics.AddAttributeError(path.Root("cluster_id"), "Invalid cluster_id", err.Error())
 		return
 	}
-	out, err := r.api.CreateDeploymentApiV1DeploymentsPostWithResponse(ctx, body)
-	if err == nil && out.JSON201 == nil {
-		err = apiError("create deployment", out.StatusCode(), out.Body)
-	}
-	if err != nil {
+	rsp, err := r.api.CreateDeploymentApiV1DeploymentsPost(ctx, body)
+	created, err := readCreated("create deployment", rsp, err,
+		func(d *client.DeploymentResponse) bool { return d.Id != uuid.Nil })
+	var unconfirmed *unconfirmedCreate
+	switch {
+	case errors.As(err, &unconfirmed):
+		// Without its ID the provider can neither wait for it nor delete it.
+		resp.Diagnostics.AddError("Deployment may exist without being in the state",
+			fmt.Sprintf("Creating the deployment %q on cluster %s: %s.\n\nLook for it in Mengi Cloud, then import "+
+				"it or delete it before applying again: applying again as it is creates another one.",
+				plan.Name.ValueString(), plan.ClusterID.ValueString(), err))
+		return
+	case err != nil:
 		resp.Diagnostics.AddError("Cannot create the deployment", err.Error())
 		return
 	}
-	what := fmt.Sprintf("deployment %q (%s)", out.JSON201.Name, out.JSON201.Id)
-	d, err := waitForDeployment(ctx, r.api, out.JSON201.Id, what, deploymentRunning, createTimeout)
+	what := fmt.Sprintf("deployment %q (%s)", created.Name, created.Id)
+	d, err := waitForDeployment(ctx, r.api, created.Id, what, deploymentRunning, createTimeout)
 	if err == nil {
 		resp.Diagnostics.Append(resp.State.Set(ctx, deploymentFromAPI(d))...)
 		return
@@ -537,9 +546,9 @@ func (r *deploymentResource) Create(ctx context.Context, req resource.CreateRequ
 	// the next attempt.
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), deleteTimeout)
 	defer cancel()
-	if cleanupErr := deleteDeployment(cleanupCtx, r.api, out.JSON201.Id, what); cleanupErr != nil {
+	if cleanupErr := deleteDeployment(cleanupCtx, r.api, created.Id, what); cleanupErr != nil {
 		if d == nil {
-			d = out.JSON201
+			d = created
 		}
 		// Saved with the error, Terraform marks it tainted: the next apply
 		// replaces it.
