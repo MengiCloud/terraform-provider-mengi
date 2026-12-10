@@ -267,6 +267,14 @@ func sentUUID(v types.String) nullable.Nullable[uuid.UUID] {
 	return nullable.NewNullableWithValue(uuid.MustParse(v.ValueString()))
 }
 
+// replaces reports whether the plan m replaces the cluster in state: it
+// changes, or may change, an attribute whose schema requires replacing it.
+func (m clusterResourceModel) replaces(state clusterResourceModel) bool {
+	return !m.Name.Equal(state.Name) || !m.OrganizationID.Equal(state.OrganizationID) ||
+		!m.CloudProvider.Equal(state.CloudProvider) || !m.Region.Equal(state.Region) || !m.Tier.Equal(state.Tier) ||
+		!m.CloudCredentialID.Equal(state.CloudCredentialID) || !m.MultiRegion.Equal(state.MultiRegion)
+}
+
 // createRequest is the new cluster the plan describes. The maintenance
 // window and the DNS credential are not part of it: a PATCH sets them once
 // the cluster runs.
@@ -433,6 +441,11 @@ func minorStepProblem(running, target string) string {
 		return fmt.Sprintf("The cluster runs Kubernetes %d.%d. Upgrade one minor version at a time: set %d.%d first.",
 			major, minor, major, minor+1)
 	}
+	if wantMinor-minor > maxListedMinorSteps {
+		return fmt.Sprintf("The cluster runs Kubernetes %d.%d. Upgrade one minor version at a time: set %d.%d, "+
+			"apply, then raise it by one minor version per apply up to %d.%d.", major, minor, major, minor+1,
+			wantMajor, wantMinor)
+	}
 	var steps []string
 	for m := minor + 1; m <= wantMinor; m++ {
 		steps = append(steps, fmt.Sprintf("%d.%d", major, m))
@@ -440,6 +453,10 @@ func minorStepProblem(running, target string) string {
 	return fmt.Sprintf("The cluster runs Kubernetes %d.%d. Upgrade one minor version at a time: set %s.",
 		major, minor, strings.Join(steps, ", apply, then "))
 }
+
+// maxListedMinorSteps is the most upgrade steps minorStepProblem lists one
+// by one.
+const maxListedMinorSteps = 3
 
 // getCluster reads a cluster; gone means the API answered 404.
 func getCluster(ctx context.Context, api *client.ClientWithResponses, id uuid.UUID) (c *client.ClusterResponse, gone bool, err error) {

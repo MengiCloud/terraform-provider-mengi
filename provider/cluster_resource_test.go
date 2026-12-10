@@ -443,6 +443,9 @@ func TestClusterKubernetesMinorPlan(t *testing.T) {
 		{"v1.35.9+rke2r1", "1.38", "set 1.36, apply, then 1.37, apply, then 1.38."},
 		{"v1.35.9+rke2r1", "1.34", "cannot be downgraded"},
 		{"v1.35.9+rke2r1", "2.0", "set 1.36 first"},
+		// Not every minor on the way: the list would be as long as the jump.
+		{"v1.35.9+rke2r1", "1.10000000", "set 1.36, apply, then raise it by one minor version per apply up to " +
+			"1.10000000."},
 		{"1.36", "1.37", ""},
 		// An upgrade the platform made leaves kubernetes_minor behind:
 		// recording the minor the cluster runs is no upgrade.
@@ -464,6 +467,27 @@ func TestClusterKubernetesMinorPlan(t *testing.T) {
 				t.Errorf("want an error on kubernetes_minor saying %q, got %q", c.wantErr, errorsAt(diags, ""))
 			}
 		})
+	}
+}
+
+// A plan that replaces the cluster creates a new one, which may run any
+// minor version the API offers: the step check is for in-place upgrades.
+func TestClusterKubernetesMinorOnReplace(t *testing.T) {
+	prior := fakeClusterState(nil)
+	other := "0d2c5e1a-7b3f-4c8e-9a1d-2e4f6a8b0c1d"
+	for attribute, value := range map[string]any{
+		"name": "prod-eu-2", "organization_id": other, "cloud_provider": "aws", "region": "fsn1",
+		"tier": "production", "cloud_credential_id": other, "multi_region": true,
+	} {
+		t.Run(attribute, func(t *testing.T) {
+			set := map[string]any{attribute: value, "kubernetes_minor": "1.35"}
+			if errs := errorsAt(planUpdate(t, prior, set), ""); len(errs) > 0 {
+				t.Errorf("want no error, got %q", errs)
+			}
+		})
+	}
+	if errs := errorsAt(planUpdate(t, prior, map[string]any{"kubernetes_minor": "1.35"}), "kubernetes_minor"); len(errs) == 0 {
+		t.Error("an in-place downgrade passed the plan")
 	}
 }
 
@@ -590,6 +614,52 @@ func TestClusterUpdateKeepsTheAppliedSettingsWhenTheChangeFails(t *testing.T) {
 	}
 }
 
+// A failed change is queued again before anything else of the apply is
+// sent: the API forgets the failure at the next change, so a retry that
+// fails after another change was sent would be lost for good.
+func TestClusterUpdateKeepsAFailedStepQueuedWhenItsRetryFails(t *testing.T) {
+	f := newFakeClusterAPI(t, fakeCluster(map[string]any{
+		"server_type": "cx33", "generation": 5, "observed_generation": 5,
+		"update_error": "The node type change could not be completed.",
+	}))
+	f.failRetries = true
+	prior := fakeClusterState(nil)
+	planned := fakeClusterState(map[string]any{"server_type": "cx33", "maintenance_hour_utc": 4})
+	attrs, diags := updateResource(t, f.URL+"/api/v1", prior, planned)
+	if errs := errorsAt(diags, ""); len(errs) != 1 {
+		t.Fatalf("errors %q; want the failed retry's", errs)
+	}
+	if f.cluster["update_error"] == nil {
+		t.Fatalf("requests %v left the API without the failure; the next apply would not queue it again", f.all())
+	}
+	if !attrs["server_type"].Equal(tftypes.NewValue(tftypes.String, "cx23")) {
+		t.Errorf("server_type = %v; want cx23, the type the nodes still have", attrs["server_type"])
+	}
+
+	f.failRetries = false
+	if _, diags := updateResource(t, f.URL+"/api/v1", prior, planned); len(errorsAt(diags, "")) > 0 {
+		t.Fatalf("update after the failed retry: %v", errorsAt(diags, ""))
+	}
+	if !f.got("POST /api/v1/clusters/" + testClusterID + "/server-type/retry") {
+		t.Errorf("requests %v; want the server type change queued again", f.all())
+	}
+}
+
+// The settings from before a failed change are the ones the cluster ran
+// with, also when they changed after the state was last refreshed.
+func TestClusterUpdateKeepsSettingsChangedElsewhereWhenTheChangeFails(t *testing.T) {
+	f := newFakeClusterAPI(t, fakeCluster(map[string]any{"server_type": "cx33", "generation": 2, "observed_generation": 2}))
+	f.failChanges = true
+	attrs, diags := updateResource(t, f.URL+"/api/v1", fakeClusterState(nil),
+		fakeClusterState(map[string]any{"server_type": "cx53"}))
+	if errs := errorsAt(diags, ""); len(errs) != 1 {
+		t.Fatalf("errors %q; want the failed change's", errs)
+	}
+	if !attrs["server_type"].Equal(tftypes.NewValue(tftypes.String, "cx33")) {
+		t.Errorf("server_type = %v; want cx33, the type the nodes still have", attrs["server_type"])
+	}
+}
+
 // A change Mengi Cloud does not finish within the update timeout fails the
 // apply, naming that timeout, and leaves the settings from before it in the
 // state.
@@ -632,6 +702,28 @@ func TestClusterReadKeepsTheAppliedSettingsWhileAChangeIsPending(t *testing.T) {
 	}
 }
 
+// A refresh that reads the cluster but not its kubeconfig keeps the
+// kubeconfig it had, with a warning, rather than failing the plan.
+func TestClusterReadKeepsTheKubeconfigWhenItCannotBeRead(t *testing.T) {
+	f := newFakeClusterAPI(t, fakeCluster(map[string]any{"server_type": "cx33"}))
+	f.kubeconfigStatus = http.StatusServiceUnavailable
+	attrs, diags := readResource(t, f.URL+"/api/v1", "mengi_cluster", fakeClusterState(nil))
+	if errs := errorsAt(diags, ""); len(errs) > 0 {
+		t.Fatalf("read: %v", errs)
+	}
+	if !slices.ContainsFunc(diags, func(d *tfprotov6.Diagnostic) bool {
+		return d.Severity == tfprotov6.DiagnosticSeverityWarning && strings.Contains(d.Detail, "HTTP 503")
+	}) {
+		t.Errorf("diagnostics %v; want a warning about the kubeconfig", diags)
+	}
+	if !attrs["kubeconfig"].Equal(tftypes.NewValue(tftypes.String, fakeKubeconfig)) {
+		t.Errorf("kubeconfig = %v; want the one from before", attrs["kubeconfig"])
+	}
+	if !attrs["server_type"].Equal(tftypes.NewValue(tftypes.String, "cx33")) {
+		t.Errorf("server_type = %v; want cx33, read from the API", attrs["server_type"])
+	}
+}
+
 // fakeClusterAPI answers as the API does for the cluster testClusterID,
 // whose every change a job applies at once: successfully, failing with
 // failChanges, or never with loseChanges.
@@ -643,6 +735,9 @@ type fakeClusterAPI struct {
 	patches     []map[string]any // the bodies of the PATCHes of the cluster
 	failChanges bool
 	loseChanges bool
+	failRetries bool // the server type's retry answers 503
+	// kubeconfigStatus, when set, is the kubeconfig's answer instead of it.
+	kubeconfigStatus int
 }
 
 const fakeKubeconfig = `apiVersion: v1
@@ -734,10 +829,18 @@ func newFakeClusterAPI(t *testing.T, cluster map[string]any) *fakeClusterAPI {
 	mux.HandleFunc("POST "+path+"/server-type/retry", func(w http.ResponseWriter, _ *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.failRetries {
+			http.Error(w, `{"detail": "unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
 		change()
 		answer(w)
 	})
 	mux.HandleFunc("GET "+path+"/kubeconfig", func(w http.ResponseWriter, _ *http.Request) {
+		if f.kubeconfigStatus != 0 {
+			http.Error(w, `{"detail": "unavailable"}`, f.kubeconfigStatus)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"filename": "prod-eu-kubeconfig.yaml", "content": fakeKubeconfig})
 	})

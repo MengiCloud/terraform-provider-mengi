@@ -385,19 +385,20 @@ func (m clusterResourceModel) validate() diag.Diagnostics {
 }
 
 // ModifyPlan refuses a kubernetes_minor the cluster cannot move to in one
-// apply, before anything else of the change is applied.
+// apply, before anything else of the change is applied. A plan that
+// replaces the cluster creates a new one, whose version the API checks.
 func (r *clusterResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
 		return
 	}
-	var planned, stored, running types.String
-	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("kubernetes_minor"), &planned)...)
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("kubernetes_minor"), &stored)...)
-	resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("kubernetes_version"), &running)...)
-	if resp.Diagnostics.HasError() || !isSet(planned) || planned.Equal(stored) {
+	var plan, state clusterResourceModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() || plan.replaces(state) || !isSet(plan.KubernetesMinor) ||
+		plan.KubernetesMinor.Equal(state.KubernetesMinor) {
 		return
 	}
-	if problem := minorStepProblem(running.ValueString(), planned.ValueString()); problem != "" {
+	if problem := minorStepProblem(state.KubernetesVersion.ValueString(), plan.KubernetesMinor.ValueString()); problem != "" {
 		resp.Diagnostics.AddAttributeError(path.Root("kubernetes_minor"), "Cannot move to this Kubernetes version",
 			problem)
 	}
@@ -514,8 +515,10 @@ func (r *clusterResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 	kubeconfig, err := getKubeconfig(ctx, r.api, id)
 	if err != nil {
-		resp.Diagnostics.AddError("Cannot read the cluster", err.Error())
-		return
+		kubeconfig = state.Kubeconfig.ValueString()
+		resp.Diagnostics.AddWarning("Cannot read the cluster's kubeconfig",
+			fmt.Sprintf("Reading the kubeconfig of the cluster %q failed: %s. The state keeps the one from before; "+
+				"the next refresh reads it again.", c.Name, err))
 	}
 	// Right after an import the state holds only the ID: there is no
 	// applied state to keep, so everything comes from the API.
@@ -585,17 +588,19 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 	change, changed := settingsChange(plan, cur)
 	requeue := failedSteps(plan, cur, applied, c.UpdateError.GetOrEmpty() != "")
 	if changed || len(requeue) > 0 || observedGeneration(c) < generation(c) {
+		// Failed changes first: the API forgets a failure at the next change,
+		// so a failed retry after the PATCH could not be retried again.
 		target := generation(c)
-		if changed {
-			answer, err := r.patch(ctx, id, change)
+		for _, step := range requeue {
+			answer, err := step.requeue(ctx, r.api, id, latest)
 			if err != nil {
 				fail(err)
 				return
 			}
 			latest, target = answer, max(target, generation(answer))
 		}
-		for _, step := range requeue {
-			answer, err := step.requeue(ctx, r.api, id, latest)
+		if changed {
+			answer, err := r.patch(ctx, id, change)
 			if err != nil {
 				fail(err)
 				return
