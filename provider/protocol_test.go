@@ -51,8 +51,15 @@ func TestEveryAttributeIsDescribed(t *testing.T) {
 	for name, s := range resp.DataSourceSchemas {
 		schemas["data source "+name] = s
 	}
-	if len(resp.ResourceSchemas) != 2 || len(resp.DataSourceSchemas) != 4 {
-		t.Fatalf("got %d resources and %d data sources; want 2 and 4", len(resp.ResourceSchemas), len(resp.DataSourceSchemas))
+	// Named rather than counted, so that resources added alongside keep it
+	// passing.
+	for _, name := range []string{"mengi_secret", "mengi_deployment", "mengi_cluster"} {
+		if resp.ResourceSchemas[name] == nil {
+			t.Fatalf("resource %s has no schema", name)
+		}
+	}
+	if len(resp.DataSourceSchemas) != 4 {
+		t.Fatalf("got %d data sources; want 4", len(resp.DataSourceSchemas))
 	}
 	for name, s := range schemas {
 		if strings.TrimSpace(s.Block.Description) == "" {

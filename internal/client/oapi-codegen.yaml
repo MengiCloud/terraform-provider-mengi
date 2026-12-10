@@ -25,6 +25,14 @@ output-options:
     - delete_deployment_api_v1_deployments__deployment_id__delete
     - list_clusters_api_v1_clusters_get
     - get_cluster_api_v1_clusters__cluster_id__get
+    - create_cluster_api_v1_clusters_post
+    - update_cluster_api_v1_clusters__cluster_id__patch
+    - delete_cluster_api_v1_clusters__cluster_id__delete
+    - download_cluster_kubeconfig_api_v1_clusters__cluster_id__kubeconfig_get
+    - update_cluster_autoscaling_api_v1_clusters__cluster_id__autoscaling_patch
+    - retry_cluster_server_type_api_v1_clusters__cluster_id__server_type_retry_post
+    - update_cluster_region_locations_api_v1_clusters__cluster_id__region_locations_patch
+    - update_cluster_component_bundle_api_v1_clusters__cluster_id__component_bundle_patch
     - list_organizations_api_v1_organizations_get
     - get_organization_api_v1_organizations__slug__get
     - get_database_api_v1_databases__database_id__get
