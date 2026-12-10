@@ -1,0 +1,95 @@
+name: CI
+
+# check builds, vets and unit-tests the provider and fails when the generated
+# client or docs/ are out of date. acceptance runs the acceptance tests under
+# Terraform and OpenTofu against an offline Mengi Cloud backend built from
+# mengicloud main (scripts/acc-stack.sh).
+#
+# acceptance runs on ready pull requests and on workflow_dispatch: a draft
+# (title prefixed "WIP:") skips it, and removing the prefix (an `edited`
+# event) starts a run. A newer event for the same PR cancels the run in
+# progress.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      # tfplugindocs reads the provider schema through Terraform.
+      - run: scripts/install-cli.sh terraform
+      - run: go build ./...
+      - run: go vet ./...
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
+      - run: go test ./...
+      - name: Generated client and docs are current
+        run: |
+          make generate
+          changed=$(git status --porcelain)
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            echo "::error::Run make generate and commit the result."
+            exit 1
+          fi
+
+  acceptance:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && !github.event.pull_request.draft) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # The backend under test. mengicloud is private: MENGICLOUD_READ_TOKEN,
+      # a token that can read it, is used when set, else the job's own token.
+      - uses: actions/checkout@v7
+        with:
+          repository: mengi-cloud/mengicloud
+          ref: main
+          path: .mengicloud
+          token: ${{ secrets.MENGICLOUD_READ_TOKEN || github.token }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: scripts/install-cli.sh terraform
+      - run: scripts/install-cli.sh tofu
+      # One step: the fake worker the stack starts runs in this shell's
+      # background.
+      - name: Acceptance tests under Terraform and OpenTofu
+        run: |
+          echo "mengicloud $(git -C .mengicloud rev-parse HEAD)"
+          scripts/acc-stack.sh up .mengicloud
+          rc=0
+          make testacc 2>&1 | tee acc-terraform.log || rc=1
+          make testacc-tofu 2>&1 | tee acc-opentofu.log || rc=1
+          echo "Terraform: $(grep -c '^--- PASS' acc-terraform.log) passed, $(grep -c '^--- FAIL' acc-terraform.log) failed"
+          echo "OpenTofu:  $(grep -c '^--- PASS' acc-opentofu.log) passed, $(grep -c '^--- FAIL' acc-opentofu.log) failed"
+          exit $rc
+      - name: Stack logs on failure
+        if: failure()
+        run: |
+          cat .acc/fakeworker.log || true
+          docker compose -p mengi-tfacc logs --no-color --tail=200 backend || true
+      - name: Remove the stack
+        if: always()
+        run: scripts/acc-stack.sh down
