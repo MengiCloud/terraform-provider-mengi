@@ -401,8 +401,36 @@ type ClusterStatus string
 // ClusterTier defines model for ClusterTier.
 type ClusterTier string
 
+// DatabaseCreate defines model for DatabaseCreate.
+type DatabaseCreate struct {
+	BackupEnabled       *bool                       `json:"backup_enabled,omitempty"`
+	BackupRetentionDays nullable.Nullable[int]      `json:"backup_retention_days,omitempty"`
+	BackupSchedule      nullable.Nullable[string]   `json:"backup_schedule,omitempty"`
+	ClusterId           openapi_types.UUID          `json:"cluster_id"`
+	CpuRequest          nullable.Nullable[float64]  `json:"cpu_request,omitempty"`
+	DatabaseName        *string                     `json:"database_name,omitempty"`
+	Engine              DatabaseEngine              `json:"engine"`
+	EngineVersion       string                      `json:"engine_version"`
+	Extensions          nullable.Nullable[[]string] `json:"extensions,omitempty"`
+	ExternalAccess      *bool                       `json:"external_access,omitempty"`
+	MaxConnections      nullable.Nullable[int]      `json:"max_connections,omitempty"`
+	MemoryRequestMb     nullable.Nullable[int]      `json:"memory_request_mb,omitempty"`
+	Name                string                      `json:"name"`
+
+	// RestoreFromDatabaseId Start as a copy of this PostgreSQL database (same organization, backups enabled, at least one completed backup); the copy needs backup_enabled too. The copy recovers the latest state its backups and archived write-ahead log hold; choosing a backup or a point in time isn't supported.
+	RestoreFromDatabaseId nullable.Nullable[openapi_types.UUID] `json:"restore_from_database_id,omitempty"`
+	StorageSizeGb         *int                                  `json:"storage_size_gb,omitempty"`
+	Tier                  *DatabaseTier                         `json:"tier,omitempty"`
+}
+
 // DatabaseEngine defines model for DatabaseEngine.
 type DatabaseEngine string
+
+// DatabaseListResponse defines model for DatabaseListResponse.
+type DatabaseListResponse struct {
+	Databases []DatabaseResponse `json:"databases"`
+	Total     int                `json:"total"`
+}
 
 // DatabaseResponse defines model for DatabaseResponse.
 type DatabaseResponse struct {
@@ -447,6 +475,19 @@ type DatabaseStatus string
 
 // DatabaseTier defines model for DatabaseTier.
 type DatabaseTier string
+
+// DatabaseUpdate defines model for DatabaseUpdate.
+type DatabaseUpdate struct {
+	BackupEnabled       nullable.Nullable[bool]     `json:"backup_enabled,omitempty"`
+	BackupRetentionDays nullable.Nullable[int]      `json:"backup_retention_days,omitempty"`
+	BackupSchedule      nullable.Nullable[string]   `json:"backup_schedule,omitempty"`
+	CpuRequest          nullable.Nullable[float64]  `json:"cpu_request,omitempty"`
+	Extensions          nullable.Nullable[[]string] `json:"extensions,omitempty"`
+	ExternalAccess      nullable.Nullable[bool]     `json:"external_access,omitempty"`
+	MaxConnections      nullable.Nullable[int]      `json:"max_connections,omitempty"`
+	MemoryRequestMb     nullable.Nullable[int]      `json:"memory_request_mb,omitempty"`
+	StorageSizeGb       nullable.Nullable[int]      `json:"storage_size_gb,omitempty"`
+}
 
 // DeploymentCreate defines model for DeploymentCreate.
 type DeploymentCreate struct {
@@ -748,6 +789,13 @@ type GetClusterApiV1ClustersClusterIdGetParams struct {
 	IncludeRunning *bool `form:"include_running,omitempty" json:"include_running,omitempty"`
 }
 
+// ListDatabasesApiV1DatabasesGetParams defines parameters for ListDatabasesApiV1DatabasesGet.
+type ListDatabasesApiV1DatabasesGetParams struct {
+	Skip      *int                `form:"skip,omitempty" json:"skip,omitempty"`
+	Limit     *int                `form:"limit,omitempty" json:"limit,omitempty"`
+	ClusterId *openapi_types.UUID `form:"cluster_id,omitempty" json:"cluster_id,omitempty"`
+}
+
 // ListDeploymentsApiV1DeploymentsGetParams defines parameters for ListDeploymentsApiV1DeploymentsGet.
 type ListDeploymentsApiV1DeploymentsGetParams struct {
 	Skip      *int                `form:"skip,omitempty" json:"skip,omitempty"`
@@ -783,6 +831,12 @@ type GetSecretValueApiV1SecretsSecretNameValueGetParams struct {
 	DatabaseId     *string             `form:"database_id,omitempty" json:"database_id,omitempty"`
 	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
 }
+
+// CreateDatabaseApiV1DatabasesPostJSONRequestBody defines body for CreateDatabaseApiV1DatabasesPost for application/json ContentType.
+type CreateDatabaseApiV1DatabasesPostJSONRequestBody = DatabaseCreate
+
+// UpdateDatabaseApiV1DatabasesDatabaseIdPatchJSONRequestBody defines body for UpdateDatabaseApiV1DatabasesDatabaseIdPatch for application/json ContentType.
+type UpdateDatabaseApiV1DatabasesDatabaseIdPatchJSONRequestBody = DatabaseUpdate
 
 // CreateDeploymentApiV1DeploymentsPostJSONRequestBody defines body for CreateDeploymentApiV1DeploymentsPost for application/json ContentType.
 type CreateDeploymentApiV1DeploymentsPostJSONRequestBody = DeploymentCreate
@@ -980,12 +1034,92 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/clusters/{cluster_id} (the `GetClusterApiV1ClustersClusterIdGet` operationId).
 	GetClusterApiV1ClustersClusterIdGet(ctx context.Context, clusterId openapi_types.UUID, params *GetClusterApiV1ClustersClusterIdGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListDatabasesApiV1DatabasesGet List Databases
+	//
+	// List managed database instances accessible to the user (owned or via org).
+	//
+	// Corresponds with GET /api/v1/databases (the `ListDatabasesApiV1DatabasesGet` operationId).
+	ListDatabasesApiV1DatabasesGet(ctx context.Context, params *ListDatabasesApiV1DatabasesGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDatabaseApiV1DatabasesPostWithBody Create Database
+	//
+	// Create a new managed database instance.
+	//
+	// With `restore_from_database_id`, the new database is a copy of that
+	// PostgreSQL database (same organization, backups enabled, at least one
+	// completed backup): it starts from the latest backup and replays the
+	// archived write-ahead log to its end. A specific backup or target time
+	// cannot be chosen; to restore an existing database to one of its backups,
+	// use POST /databases/{id}/restore.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/databases (the `CreateDatabaseApiV1DatabasesPost` operationId).
+	CreateDatabaseApiV1DatabasesPostWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDatabaseApiV1DatabasesPost Create Database
+	//
+	// Create a new managed database instance.
+	//
+	// With `restore_from_database_id`, the new database is a copy of that
+	// PostgreSQL database (same organization, backups enabled, at least one
+	// completed backup): it starts from the latest backup and replays the
+	// archived write-ahead log to its end. A specific backup or target time
+	// cannot be chosen; to restore an existing database to one of its backups,
+	// use POST /databases/{id}/restore.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/databases (the `CreateDatabaseApiV1DatabasesPost` operationId).
+	CreateDatabaseApiV1DatabasesPost(ctx context.Context, body CreateDatabaseApiV1DatabasesPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteDatabaseApiV1DatabasesDatabaseIdDelete Delete Database
+	//
+	// Delete a managed database instance. If it belongs to a replication group, all members are deleted.
+	//
+	// Corresponds with DELETE /api/v1/databases/{database_id} (the `DeleteDatabaseApiV1DatabasesDatabaseIdDelete` operationId).
+	DeleteDatabaseApiV1DatabasesDatabaseIdDelete(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetDatabaseApiV1DatabasesDatabaseIdGet Get Database
 	//
 	// Get details of a specific managed database instance.
 	//
 	// Corresponds with GET /api/v1/databases/{database_id} (the `GetDatabaseApiV1DatabasesDatabaseIdGet` operationId).
 	GetDatabaseApiV1DatabasesDatabaseIdGet(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBody Update Database
+	//
+	// Update configuration of a managed database instance.
+	//
+	// A running database shows the status `updating` until the change has been
+	// applied, then `running` again (or `error` when it could not be applied;
+	// making the change again retries it).
+	// Storage can only grow. Turning backups on sets up their storage; a
+	// replica is backed up through its primary. Responds 409 while another
+	// change or a restore is still running, 422 for a change the database
+	// cannot take.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/databases/{database_id} (the `UpdateDatabaseApiV1DatabasesDatabaseIdPatch` operationId).
+	UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBody(ctx context.Context, databaseId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateDatabaseApiV1DatabasesDatabaseIdPatch Update Database
+	//
+	// Update configuration of a managed database instance.
+	//
+	// A running database shows the status `updating` until the change has been
+	// applied, then `running` again (or `error` when it could not be applied;
+	// making the change again retries it).
+	// Storage can only grow. Turning backups on sets up their storage; a
+	// replica is backed up through its primary. Responds 409 while another
+	// change or a restore is still running, 422 for a change the database
+	// cannot take.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/databases/{database_id} (the `UpdateDatabaseApiV1DatabasesDatabaseIdPatch` operationId).
+	UpdateDatabaseApiV1DatabasesDatabaseIdPatch(ctx context.Context, databaseId openapi_types.UUID, body UpdateDatabaseApiV1DatabasesDatabaseIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDeploymentsApiV1DeploymentsGet List Deployments
 	//
@@ -1174,6 +1308,92 @@ func (c *Client) GetClusterApiV1ClustersClusterIdGet(ctx context.Context, cluste
 	return c.Client.Do(req)
 }
 
+// ListDatabasesApiV1DatabasesGet List Databases
+//
+// List managed database instances accessible to the user (owned or via org).
+//
+// Corresponds with GET /api/v1/databases (the `ListDatabasesApiV1DatabasesGet` operationId).
+func (c *Client) ListDatabasesApiV1DatabasesGet(ctx context.Context, params *ListDatabasesApiV1DatabasesGetParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDatabasesApiV1DatabasesGetRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDatabaseApiV1DatabasesPostWithBody Create Database
+//
+// Create a new managed database instance.
+//
+// With `restore_from_database_id`, the new database is a copy of that
+// PostgreSQL database (same organization, backups enabled, at least one
+// completed backup): it starts from the latest backup and replays the
+// archived write-ahead log to its end. A specific backup or target time
+// cannot be chosen; to restore an existing database to one of its backups,
+// use POST /databases/{id}/restore.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/databases (the `CreateDatabaseApiV1DatabasesPost` operationId).
+func (c *Client) CreateDatabaseApiV1DatabasesPostWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDatabaseApiV1DatabasesPostRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDatabaseApiV1DatabasesPost Create Database
+//
+// Create a new managed database instance.
+//
+// With `restore_from_database_id`, the new database is a copy of that
+// PostgreSQL database (same organization, backups enabled, at least one
+// completed backup): it starts from the latest backup and replays the
+// archived write-ahead log to its end. A specific backup or target time
+// cannot be chosen; to restore an existing database to one of its backups,
+// use POST /databases/{id}/restore.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/databases (the `CreateDatabaseApiV1DatabasesPost` operationId).
+func (c *Client) CreateDatabaseApiV1DatabasesPost(ctx context.Context, body CreateDatabaseApiV1DatabasesPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDatabaseApiV1DatabasesPostRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteDatabaseApiV1DatabasesDatabaseIdDelete Delete Database
+//
+// Delete a managed database instance. If it belongs to a replication group, all members are deleted.
+//
+// Corresponds with DELETE /api/v1/databases/{database_id} (the `DeleteDatabaseApiV1DatabasesDatabaseIdDelete` operationId).
+func (c *Client) DeleteDatabaseApiV1DatabasesDatabaseIdDelete(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteDatabaseApiV1DatabasesDatabaseIdDeleteRequest(c.Server, databaseId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetDatabaseApiV1DatabasesDatabaseIdGet Get Database
 //
 // Get details of a specific managed database instance.
@@ -1181,6 +1401,60 @@ func (c *Client) GetClusterApiV1ClustersClusterIdGet(ctx context.Context, cluste
 // Corresponds with GET /api/v1/databases/{database_id} (the `GetDatabaseApiV1DatabasesDatabaseIdGet` operationId).
 func (c *Client) GetDatabaseApiV1DatabasesDatabaseIdGet(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetDatabaseApiV1DatabasesDatabaseIdGetRequest(c.Server, databaseId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBody Update Database
+//
+// Update configuration of a managed database instance.
+//
+// A running database shows the status `updating` until the change has been
+// applied, then `running` again (or `error` when it could not be applied;
+// making the change again retries it).
+// Storage can only grow. Turning backups on sets up their storage; a
+// replica is backed up through its primary. Responds 409 while another
+// change or a restore is still running, 422 for a change the database
+// cannot take.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/databases/{database_id} (the `UpdateDatabaseApiV1DatabasesDatabaseIdPatch` operationId).
+func (c *Client) UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBody(ctx context.Context, databaseId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateDatabaseApiV1DatabasesDatabaseIdPatchRequestWithBody(c.Server, databaseId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateDatabaseApiV1DatabasesDatabaseIdPatch Update Database
+//
+// Update configuration of a managed database instance.
+//
+// A running database shows the status `updating` until the change has been
+// applied, then `running` again (or `error` when it could not be applied;
+// making the change again retries it).
+// Storage can only grow. Turning backups on sets up their storage; a
+// replica is backed up through its primary. Responds 409 while another
+// change or a restore is still running, 422 for a change the database
+// cannot take.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/databases/{database_id} (the `UpdateDatabaseApiV1DatabasesDatabaseIdPatch` operationId).
+func (c *Client) UpdateDatabaseApiV1DatabasesDatabaseIdPatch(ctx context.Context, databaseId openapi_types.UUID, body UpdateDatabaseApiV1DatabasesDatabaseIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateDatabaseApiV1DatabasesDatabaseIdPatchRequest(c.Server, databaseId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1585,6 +1859,158 @@ func NewGetClusterApiV1ClustersClusterIdGetRequest(server string, clusterId open
 	return req, nil
 }
 
+// NewListDatabasesApiV1DatabasesGetRequest constructs an http.Request for the ListDatabasesApiV1DatabasesGet method
+func NewListDatabasesApiV1DatabasesGetRequest(server string, params *ListDatabasesApiV1DatabasesGetParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/databases"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Skip != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "skip", *params.Skip, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ClusterId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cluster_id", *params.ClusterId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateDatabaseApiV1DatabasesPostRequest calls the generic CreateDatabaseApiV1DatabasesPost builder with application/json body
+func NewCreateDatabaseApiV1DatabasesPostRequest(server string, body CreateDatabaseApiV1DatabasesPostJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateDatabaseApiV1DatabasesPostRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateDatabaseApiV1DatabasesPostRequestWithBody constructs an http.Request for the CreateDatabaseApiV1DatabasesPost method, with any body, and a specified content type
+func NewCreateDatabaseApiV1DatabasesPostRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/databases"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteDatabaseApiV1DatabasesDatabaseIdDeleteRequest constructs an http.Request for the DeleteDatabaseApiV1DatabasesDatabaseIdDelete method
+func NewDeleteDatabaseApiV1DatabasesDatabaseIdDeleteRequest(server string, databaseId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "database_id", databaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/databases/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetDatabaseApiV1DatabasesDatabaseIdGetRequest constructs an http.Request for the GetDatabaseApiV1DatabasesDatabaseIdGet method
 func NewGetDatabaseApiV1DatabasesDatabaseIdGetRequest(server string, databaseId openapi_types.UUID) (*http.Request, error) {
 	var err error
@@ -1615,6 +2041,53 @@ func NewGetDatabaseApiV1DatabasesDatabaseIdGetRequest(server string, databaseId 
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewUpdateDatabaseApiV1DatabasesDatabaseIdPatchRequest calls the generic UpdateDatabaseApiV1DatabasesDatabaseIdPatch builder with application/json body
+func NewUpdateDatabaseApiV1DatabasesDatabaseIdPatchRequest(server string, databaseId openapi_types.UUID, body UpdateDatabaseApiV1DatabasesDatabaseIdPatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateDatabaseApiV1DatabasesDatabaseIdPatchRequestWithBody(server, databaseId, "application/json", bodyReader)
+}
+
+// NewUpdateDatabaseApiV1DatabasesDatabaseIdPatchRequestWithBody constructs an http.Request for the UpdateDatabaseApiV1DatabasesDatabaseIdPatch method, with any body, and a specified content type
+func NewUpdateDatabaseApiV1DatabasesDatabaseIdPatchRequestWithBody(server string, databaseId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "database_id", databaseId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/databases/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -2386,6 +2859,56 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/clusters/{cluster_id} (the `GetClusterApiV1ClustersClusterIdGet` operationId).
 	GetClusterApiV1ClustersClusterIdGetWithResponse(ctx context.Context, clusterId openapi_types.UUID, params *GetClusterApiV1ClustersClusterIdGetParams, reqEditors ...RequestEditorFn) (*GetClusterApiV1ClustersClusterIdGetResponse, error)
 
+	// ListDatabasesApiV1DatabasesGetWithResponse List Databases
+	//
+	// List managed database instances accessible to the user (owned or via org).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/databases (the `ListDatabasesApiV1DatabasesGet` operationId).
+	ListDatabasesApiV1DatabasesGetWithResponse(ctx context.Context, params *ListDatabasesApiV1DatabasesGetParams, reqEditors ...RequestEditorFn) (*ListDatabasesApiV1DatabasesGetResponse, error)
+
+	// CreateDatabaseApiV1DatabasesPostWithBodyWithResponse Create Database
+	//
+	// Create a new managed database instance.
+	//
+	// With `restore_from_database_id`, the new database is a copy of that
+	// PostgreSQL database (same organization, backups enabled, at least one
+	// completed backup): it starts from the latest backup and replays the
+	// archived write-ahead log to its end. A specific backup or target time
+	// cannot be chosen; to restore an existing database to one of its backups,
+	// use POST /databases/{id}/restore.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/databases (the `CreateDatabaseApiV1DatabasesPost` operationId).
+	CreateDatabaseApiV1DatabasesPostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDatabaseApiV1DatabasesPostResponse, error)
+
+	// CreateDatabaseApiV1DatabasesPostWithResponse Create Database
+	//
+	// Create a new managed database instance.
+	//
+	// With `restore_from_database_id`, the new database is a copy of that
+	// PostgreSQL database (same organization, backups enabled, at least one
+	// completed backup): it starts from the latest backup and replays the
+	// archived write-ahead log to its end. A specific backup or target time
+	// cannot be chosen; to restore an existing database to one of its backups,
+	// use POST /databases/{id}/restore.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/databases (the `CreateDatabaseApiV1DatabasesPost` operationId).
+	CreateDatabaseApiV1DatabasesPostWithResponse(ctx context.Context, body CreateDatabaseApiV1DatabasesPostJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDatabaseApiV1DatabasesPostResponse, error)
+
+	// DeleteDatabaseApiV1DatabasesDatabaseIdDeleteWithResponse Delete Database
+	//
+	// Delete a managed database instance. If it belongs to a replication group, all members are deleted.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/databases/{database_id} (the `DeleteDatabaseApiV1DatabasesDatabaseIdDelete` operationId).
+	DeleteDatabaseApiV1DatabasesDatabaseIdDeleteWithResponse(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse, error)
+
 	// GetDatabaseApiV1DatabasesDatabaseIdGetWithResponse Get Database
 	//
 	// Get details of a specific managed database instance.
@@ -2394,6 +2917,40 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/databases/{database_id} (the `GetDatabaseApiV1DatabasesDatabaseIdGet` operationId).
 	GetDatabaseApiV1DatabasesDatabaseIdGetWithResponse(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetDatabaseApiV1DatabasesDatabaseIdGetResponse, error)
+
+	// UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBodyWithResponse Update Database
+	//
+	// Update configuration of a managed database instance.
+	//
+	// A running database shows the status `updating` until the change has been
+	// applied, then `running` again (or `error` when it could not be applied;
+	// making the change again retries it).
+	// Storage can only grow. Turning backups on sets up their storage; a
+	// replica is backed up through its primary. Responds 409 while another
+	// change or a restore is still running, 422 for a change the database
+	// cannot take.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/databases/{database_id} (the `UpdateDatabaseApiV1DatabasesDatabaseIdPatch` operationId).
+	UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBodyWithResponse(ctx context.Context, databaseId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse, error)
+
+	// UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithResponse Update Database
+	//
+	// Update configuration of a managed database instance.
+	//
+	// A running database shows the status `updating` until the change has been
+	// applied, then `running` again (or `error` when it could not be applied;
+	// making the change again retries it).
+	// Storage can only grow. Turning backups on sets up their storage; a
+	// replica is backed up through its primary. Responds 409 while another
+	// change or a restore is still running, 422 for a change the database
+	// cannot take.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/databases/{database_id} (the `UpdateDatabaseApiV1DatabasesDatabaseIdPatch` operationId).
+	UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithResponse(ctx context.Context, databaseId openapi_types.UUID, body UpdateDatabaseApiV1DatabasesDatabaseIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse, error)
 
 	// ListDeploymentsApiV1DeploymentsGetWithResponse List Deployments
 	//
@@ -2647,6 +3204,143 @@ func (r GetClusterApiV1ClustersClusterIdGetResponse) ContentType() string {
 	return ""
 }
 
+type ListDatabasesApiV1DatabasesGetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DatabaseListResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListDatabasesApiV1DatabasesGetResponse) GetJSON200() *DatabaseListResponse {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r ListDatabasesApiV1DatabasesGetResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r ListDatabasesApiV1DatabasesGetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDatabasesApiV1DatabasesGetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDatabasesApiV1DatabasesGetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListDatabasesApiV1DatabasesGetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateDatabaseApiV1DatabasesPostResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *DatabaseResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateDatabaseApiV1DatabasesPostResponse) GetJSON201() *DatabaseResponse {
+	return r.JSON201
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r CreateDatabaseApiV1DatabasesPostResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateDatabaseApiV1DatabasesPostResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateDatabaseApiV1DatabasesPostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateDatabaseApiV1DatabasesPostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateDatabaseApiV1DatabasesPostResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetDatabaseApiV1DatabasesDatabaseIdGetResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -2689,6 +3383,54 @@ func (r GetDatabaseApiV1DatabasesDatabaseIdGetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetDatabaseApiV1DatabasesDatabaseIdGetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DatabaseResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse) GetJSON200() *DatabaseResponse {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3293,6 +4035,80 @@ func (c *ClientWithResponses) GetClusterApiV1ClustersClusterIdGetWithResponse(ct
 	return ParseGetClusterApiV1ClustersClusterIdGetResponse(rsp)
 }
 
+// ListDatabasesApiV1DatabasesGetWithResponse List Databases
+//
+// List managed database instances accessible to the user (owned or via org).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/databases (the `ListDatabasesApiV1DatabasesGet` operationId).
+func (c *ClientWithResponses) ListDatabasesApiV1DatabasesGetWithResponse(ctx context.Context, params *ListDatabasesApiV1DatabasesGetParams, reqEditors ...RequestEditorFn) (*ListDatabasesApiV1DatabasesGetResponse, error) {
+	rsp, err := c.ListDatabasesApiV1DatabasesGet(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDatabasesApiV1DatabasesGetResponse(rsp)
+}
+
+// CreateDatabaseApiV1DatabasesPostWithBodyWithResponse Create Database
+//
+// Create a new managed database instance.
+//
+// With `restore_from_database_id`, the new database is a copy of that
+// PostgreSQL database (same organization, backups enabled, at least one
+// completed backup): it starts from the latest backup and replays the
+// archived write-ahead log to its end. A specific backup or target time
+// cannot be chosen; to restore an existing database to one of its backups,
+// use POST /databases/{id}/restore.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/databases (the `CreateDatabaseApiV1DatabasesPost` operationId).
+func (c *ClientWithResponses) CreateDatabaseApiV1DatabasesPostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDatabaseApiV1DatabasesPostResponse, error) {
+	rsp, err := c.CreateDatabaseApiV1DatabasesPostWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDatabaseApiV1DatabasesPostResponse(rsp)
+}
+
+// CreateDatabaseApiV1DatabasesPostWithResponse Create Database
+//
+// Create a new managed database instance.
+//
+// With `restore_from_database_id`, the new database is a copy of that
+// PostgreSQL database (same organization, backups enabled, at least one
+// completed backup): it starts from the latest backup and replays the
+// archived write-ahead log to its end. A specific backup or target time
+// cannot be chosen; to restore an existing database to one of its backups,
+// use POST /databases/{id}/restore.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/databases (the `CreateDatabaseApiV1DatabasesPost` operationId).
+func (c *ClientWithResponses) CreateDatabaseApiV1DatabasesPostWithResponse(ctx context.Context, body CreateDatabaseApiV1DatabasesPostJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDatabaseApiV1DatabasesPostResponse, error) {
+	rsp, err := c.CreateDatabaseApiV1DatabasesPost(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDatabaseApiV1DatabasesPostResponse(rsp)
+}
+
+// DeleteDatabaseApiV1DatabasesDatabaseIdDeleteWithResponse Delete Database
+//
+// Delete a managed database instance. If it belongs to a replication group, all members are deleted.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/databases/{database_id} (the `DeleteDatabaseApiV1DatabasesDatabaseIdDelete` operationId).
+func (c *ClientWithResponses) DeleteDatabaseApiV1DatabasesDatabaseIdDeleteWithResponse(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse, error) {
+	rsp, err := c.DeleteDatabaseApiV1DatabasesDatabaseIdDelete(ctx, databaseId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse(rsp)
+}
+
 // GetDatabaseApiV1DatabasesDatabaseIdGetWithResponse Get Database
 //
 // Get details of a specific managed database instance.
@@ -3306,6 +4122,52 @@ func (c *ClientWithResponses) GetDatabaseApiV1DatabasesDatabaseIdGetWithResponse
 		return nil, err
 	}
 	return ParseGetDatabaseApiV1DatabasesDatabaseIdGetResponse(rsp)
+}
+
+// UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBodyWithResponse Update Database
+//
+// Update configuration of a managed database instance.
+//
+// A running database shows the status `updating` until the change has been
+// applied, then `running` again (or `error` when it could not be applied;
+// making the change again retries it).
+// Storage can only grow. Turning backups on sets up their storage; a
+// replica is backed up through its primary. Responds 409 while another
+// change or a restore is still running, 422 for a change the database
+// cannot take.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/databases/{database_id} (the `UpdateDatabaseApiV1DatabasesDatabaseIdPatch` operationId).
+func (c *ClientWithResponses) UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBodyWithResponse(ctx context.Context, databaseId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse, error) {
+	rsp, err := c.UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithBody(ctx, databaseId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse(rsp)
+}
+
+// UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithResponse Update Database
+//
+// Update configuration of a managed database instance.
+//
+// A running database shows the status `updating` until the change has been
+// applied, then `running` again (or `error` when it could not be applied;
+// making the change again retries it).
+// Storage can only grow. Turning backups on sets up their storage; a
+// replica is backed up through its primary. Responds 409 while another
+// change or a restore is still running, 422 for a change the database
+// cannot take.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/databases/{database_id} (the `UpdateDatabaseApiV1DatabasesDatabaseIdPatch` operationId).
+func (c *ClientWithResponses) UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithResponse(ctx context.Context, databaseId openapi_types.UUID, body UpdateDatabaseApiV1DatabasesDatabaseIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse, error) {
+	rsp, err := c.UpdateDatabaseApiV1DatabasesDatabaseIdPatch(ctx, databaseId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse(rsp)
 }
 
 // ListDeploymentsApiV1DeploymentsGetWithResponse List Deployments
@@ -3625,6 +4487,101 @@ func ParseGetClusterApiV1ClustersClusterIdGetResponse(rsp *http.Response) (*GetC
 	return response, nil
 }
 
+// ParseListDatabasesApiV1DatabasesGetResponse parses an HTTP response from a ListDatabasesApiV1DatabasesGetWithResponse call
+func ParseListDatabasesApiV1DatabasesGetResponse(rsp *http.Response) (*ListDatabasesApiV1DatabasesGetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDatabasesApiV1DatabasesGetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DatabaseListResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateDatabaseApiV1DatabasesPostResponse parses an HTTP response from a CreateDatabaseApiV1DatabasesPostWithResponse call
+func ParseCreateDatabaseApiV1DatabasesPostResponse(rsp *http.Response) (*CreateDatabaseApiV1DatabasesPostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateDatabaseApiV1DatabasesPostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DatabaseResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse parses an HTTP response from a DeleteDatabaseApiV1DatabasesDatabaseIdDeleteWithResponse call
+func ParseDeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse(rsp *http.Response) (*DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetDatabaseApiV1DatabasesDatabaseIdGetResponse parses an HTTP response from a GetDatabaseApiV1DatabasesDatabaseIdGetWithResponse call
 func ParseGetDatabaseApiV1DatabasesDatabaseIdGetResponse(rsp *http.Response) (*GetDatabaseApiV1DatabasesDatabaseIdGetResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -3634,6 +4591,39 @@ func ParseGetDatabaseApiV1DatabasesDatabaseIdGetResponse(rsp *http.Response) (*G
 	}
 
 	response := &GetDatabaseApiV1DatabasesDatabaseIdGetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DatabaseResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse parses an HTTP response from a UpdateDatabaseApiV1DatabasesDatabaseIdPatchWithResponse call
+func ParseUpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse(rsp *http.Response) (*UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateDatabaseApiV1DatabasesDatabaseIdPatchResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

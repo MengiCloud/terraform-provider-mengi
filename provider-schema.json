@@ -473,6 +473,147 @@
         "output": "optional"
       }
     },
+    "resource mengi_database": {
+      "backup_enabled": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "backup_retention_days": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "backup_schedule": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "cluster_id": {
+        "type": "string",
+        "input": "required",
+        "output": "optional",
+        "replaces": true
+      },
+      "connection_host": {
+        "type": "string",
+        "output": "optional"
+      },
+      "connection_port": {
+        "type": "number",
+        "output": "optional"
+      },
+      "connection_secret_name": {
+        "type": "string",
+        "output": "optional"
+      },
+      "cpu_request": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "database_name": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "engine": {
+        "type": "string",
+        "input": "required",
+        "output": "optional",
+        "replaces": true
+      },
+      "engine_version": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "extensions": {
+        "type": "list(string)",
+        "input": "optional",
+        "output": "optional"
+      },
+      "external_access": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "external_host": {
+        "type": "string",
+        "output": "optional"
+      },
+      "id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "max_connections": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "memory_request_mb": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "name": {
+        "type": "string",
+        "input": "required",
+        "output": "optional",
+        "replaces": true
+      },
+      "organization_id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "replicas": {
+        "type": "number",
+        "output": "optional"
+      },
+      "restore_from_database_id": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "status": {
+        "type": "string",
+        "output": "optional"
+      },
+      "storage_size_gb": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "tier": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "timeouts": {
+        "type": "object",
+        "input": "optional",
+        "output": "optional"
+      },
+      "timeouts.create": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "timeouts.delete": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "timeouts.update": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      }
+    },
     "resource mengi_deployment": {
       "additional_ports": {
         "type": "list(object)",
