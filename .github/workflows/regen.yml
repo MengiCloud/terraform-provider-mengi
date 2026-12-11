@@ -106,15 +106,19 @@ jobs:
             echo "labelled needs-review"
           fi
 
+  # Runs the Pulumi repository's own build (make bump-tf-provider), so this
+  # job holds no secret; the apply job does the pushing.
   open-pulumi-pr:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.merged.outputs.sha }}
     permissions:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@3d3c42e5ac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -123,7 +127,7 @@ jobs:
       # mengicloud is a private repository on git.mengi.cloud: the token is
       # only for this clone, and the checkout below runs no code from it that
       # could read it from .mengicloud/.git/config.
-      - uses: actions/checkout@3d3c42e5ac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           github-server-url: https://git.mengi.cloud
           repository: mengi-cloud/mengicloud
@@ -147,12 +151,56 @@ jobs:
           echo "merged regen pull request: $(jq -r '"#\(.number) from \(.head.ref)"' <<< "$hit")"
           echo "pr=$(jq -r .number <<< "$hit")" >> "$GITHUB_OUTPUT"
           echo "sha=$(jq -r .merge_commit_sha <<< "$hit")" >> "$GITHUB_OUTPUT"
-      - name: Open the Pulumi provider's pull request
+      - name: Regenerate the Pulumi provider and plan
         if: ${{ steps.merged.outputs.pr != '' }}
         env:
-          PROVIDER_REGEN_GITHUB_TOKEN: ${{ secrets.PROVIDER_REGEN_GITHUB_TOKEN }}
           SHA: ${{ steps.merged.outputs.sha }}
         run: |
           git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
           bash .pulumi/scripts/install-pulumi.sh
-          python3 .mengicloud/scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi"
+          python3 .mengicloud/scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi" --prepare --plan-file regen-plan.json
+          branch=$(jq -r '.open_branch // empty' regen-plan.json)
+          if [ -n "$branch" ]; then
+            git -C .pulumi bundle create "$GITHUB_WORKSPACE/regen.bundle" "refs/heads/$branch"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6
+        if: ${{ steps.merged.outputs.pr != '' }}
+        with:
+          name: regen-pulumi
+          path: |
+            regen-plan.json
+            regen.bundle
+          if-no-files-found: warn
+
+  # A fresh runner and a fresh checkout of main, so nothing the prepare job
+  # ran can be the code this job runs with the token.
+  open-pulumi-pr-apply:
+    needs: open-pulumi-pr
+    if: ${{ needs.open-pulumi-pr.outputs.sha != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
+        with:
+          name: regen-pulumi
+      - name: Clone the Pulumi provider and fetch the prepared branch
+        run: |
+          git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
+          branch=$(jq -r '.open_branch // empty' regen-plan.json)
+          if [ -n "$branch" ]; then
+            git -C .pulumi fetch --quiet "$GITHUB_WORKSPACE/regen.bundle" "refs/heads/$branch:refs/heads/$branch"
+          fi
+      - name: Push and open the Pulumi pull request
+        env:
+          PROVIDER_REGEN_GITHUB_TOKEN: ${{ secrets.PROVIDER_REGEN_GITHUB_TOKEN }}
+          SHA: ${{ needs.open-pulumi-pr.outputs.sha }}
+        run: python3 scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi" --apply --plan-file regen-plan.json

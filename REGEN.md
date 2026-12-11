@@ -22,7 +22,10 @@ A push to `main` that merged a `regen/*` pull request opens the matching
 MengiCloud/pulumi-mengi pull request through mengicloud's
 `scripts/providers/regen_pr.py pulumi <commit>`, which runs
 `make bump-tf-provider REF=<commit>` there and regenerates; the same rule
-governs that pull request in the Pulumi repository.
+governs that pull request in the Pulumi repository. The regen workflow runs
+that script in two jobs like mengicloud's does: the first regenerates and
+plans with no secret, the second applies with `PROVIDER_REGEN_GITHUB_TOKEN`
+from a fresh checkout of mengicloud main.
 
 `workflow_dispatch` on the regen workflow classifies the current branch
 against `main` and changes nothing.
