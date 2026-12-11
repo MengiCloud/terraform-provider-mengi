@@ -47,9 +47,9 @@ before approving one.
 Pushing a tag `vX.Y.Z` on main also starts a release, but only if it is the
 version the changes call for; otherwise the run fails and the tag must be
 deleted. A failed release is finished by running it again: it reuses its tag
-and draft release. Until it is finished, or its tag deleted, no later commit
-can be released: the last release a version is computed from must be one
-users got.
+and draft release; a release already published is never made again. Until
+it is finished, or its tag deleted, no later commit can be released: the
+last release a version is computed from must be one users got.
 
 ## What Rick does once
 

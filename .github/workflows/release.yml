@@ -238,13 +238,22 @@ jobs:
         with:
           go-version-file: go.mod
       # The version was computed before this job held the release lock: a
-      # release that finished meanwhile may have changed it.
+      # release that finished meanwhile may have changed it. A run again of a
+      # release that was published would upload its files again: only one
+      # that has no release or a draft goes on.
       - name: Check that no release came first
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           problem=$(scripts/release/check-last-release.sh 2>&1) || fail "$problem"
+          rc=0
+          scripts/release/published.sh "$TAG" || rc=$?
+          case $rc in
+            0) fail "$TAG is released already." ;;
+            1) ;;
+            *) fail "Cannot tell whether $TAG is released." ;;
+          esac
           later=$(git tag --list 'v*' --no-merged HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tr '\n' ' ' || true)
           [ -z "$later" ] || fail "${later}released from a later commit: release main again."
           now=$(scripts/next-version.sh 2> /dev/null) || fail "scripts/next-version.sh failed."

@@ -10,10 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 last=$(scripts/next-version.sh --last)
 [ -n "$last" ] || exit 0
-# Any failure to read the release counts as no published release.
-draft=$(gh release view "$last" ${GITHUB_REPOSITORY:+--repo "$GITHUB_REPOSITORY"} \
-  --json isDraft --jq .isDraft 2> /dev/null || echo missing)
-if [ "$draft" != false ]; then
+if ! scripts/release/published.sh "$last"; then
   echo "$last, the last release tag before this commit, has no published release: finish it by running its release again, or delete the tag" >&2
   exit 1
 fi

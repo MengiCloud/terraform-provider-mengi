@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -120,14 +121,27 @@ func TestNextVersionScript(t *testing.T) {
 		t.Errorf("next-version.sh --last = %q, %v; want v1.4.0\n%s", last, err, stderr)
 	}
 
-	// check-last-release.sh asks gh whether that release is published; this
-	// gh knows only v0.1.0 as published.
+	// The release scripts ask GitHub, through gh, whether a release is
+	// published; this gh knows v0.1.0 as published, v0.0.9 as an error, and
+	// nothing else.
 	bin := t.TempDir()
-	fakeGH := "#!/bin/sh\ncase \"$*\" in *' v0.1.0 '*) echo false ;; *) echo 'release not found' >&2; exit 1 ;; esac\n"
+	fakeGH := `#!/bin/sh
+case "$*" in
+*/releases/tags/v0.1.0\ *) echo https://github.com/x/releases/v0.1.0 ;;
+*/releases/tags/v0.0.9\ *) echo "gh: Bad credentials (HTTP 401)" >&2; exit 1 ;;
+*) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+esac
+`
 	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeGH), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for tag, want := range map[string]int{"v0.1.0": 0, "v1.4.0": 1, "v0.0.9": 2} {
+		_, stderr, err := run("scripts/release/published.sh", tag)
+		if got := exitCode(err); got != want {
+			t.Errorf("published.sh %s exits %d, want %d\n%s", tag, got, want, stderr)
+		}
+	}
 	if _, stderr, err := run("scripts/release/check-last-release.sh"); err == nil ||
 		!strings.Contains(stderr, "v1.4.0, the last release tag before this commit, has no published release") {
 		t.Errorf("check-last-release.sh with v1.4.0 unpublished: %v\n%s; want it refused", err, stderr)
@@ -145,4 +159,15 @@ func TestNextVersionScript(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "shallow") {
 		t.Errorf("next-version.sh in a shallow clone: %v\n%s; want it refused", err, out)
 	}
+}
+
+func exitCode(err error) int {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	if err != nil {
+		return -1
+	}
+	return 0
 }
