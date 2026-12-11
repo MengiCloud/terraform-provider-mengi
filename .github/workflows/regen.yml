@@ -28,7 +28,9 @@ permissions:
 
 concurrency:
   group: regen-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A push to main that merged a regen pull request must not be cancelled by a
+  # pull request event in the same group: it opens the Pulumi pull request.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 defaults:
   run:
@@ -103,7 +105,8 @@ jobs:
           # decides and a failing one labels, without a later event.
           checks='[]'
           for _ in $(seq 1 40); do
-            checks=$(gh pr checks "$PR" --required --json name,bucket)
+            # An empty required set makes gh exit non-zero; that is zero checks, not a failure.
+            checks=$(gh pr checks "$PR" --required --json name,bucket 2>/dev/null || echo '[]')
             done=$(jq 'map(select(.bucket != "pending")) | length' <<< "$checks")
             if [ "$done" -ge "$required" ]; then break; fi
             echo "waiting for required checks: $done/$required completed"
@@ -189,8 +192,9 @@ jobs:
             regen.bundle
           if-no-files-found: warn
 
-  # A fresh runner and a fresh checkout of main, so nothing the prepare job
-  # ran can be the code this job runs with the token.
+  # A fresh runner and a fresh checkout of mengicloud main, so nothing the
+  # prepare job ran can be the code this job runs with the token: the script
+  # lives in mengicloud, not in this repository.
   open-pulumi-pr-apply:
     needs: open-pulumi-pr
     if: ${{ needs.open-pulumi-pr.outputs.sha != '' }}
@@ -199,9 +203,15 @@ jobs:
     permissions:
       contents: read
     steps:
+      # mengicloud is a private repository on git.mengi.cloud; the token is
+      # only for this clone and is not persisted, so the apply step's token
+      # never lands in its config.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          github-server-url: https://git.mengi.cloud
+          repository: mengi-cloud/mengicloud
           ref: main
+          token: ${{ secrets.MENGICLOUD_READ_TOKEN }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:

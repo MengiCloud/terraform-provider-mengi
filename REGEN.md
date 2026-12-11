@@ -47,12 +47,15 @@ them itself:
      `mengi-cloud/mengicloud` (already needed by ci.yml's acceptance job);
      the regen workflow clones mengicloud main with it to run
      `scripts/providers/regen_pr.py`.
-   - `PROVIDER_REGEN_GITHUB_TOKEN`: a GitHub token that can push branches
-     and open, comment on and close pull requests in
-     MengiCloud/pulumi-mengi: a classic PAT with the `repo` scope, or a
-     fine-grained PAT with `contents: write` and `pull-requests: write` on
-     that repository. It is read from the environment and only sent as an
-     `AUTHORIZATION` header; never logged, never in a clone's config.
+   - `PROVIDER_REGEN_GITHUB_TOKEN`: a GitHub token used here to enable and
+     disable auto-merge on regen pull requests (a `contents: write` PAT), and
+     in MengiCloud/pulumi-mengi to push the `regen/tf-*` branch and open,
+     comment on and close the pull request: a classic PAT with the `repo`
+     scope, or a fine-grained PAT with `contents: write` and
+     `pull-requests: write` on **both** repositories. The same secret is
+     stored in both repositories. It is read from the environment and only
+     sent as an `AUTHORIZATION` header; never logged, never in a clone's
+     config.
 
 The same two settings (Allow auto-merge, branch protection with required
 checks) are needed on MengiCloud/pulumi-mengi for its regen pull requests.
