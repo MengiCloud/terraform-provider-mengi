@@ -197,6 +197,37 @@ func TestAccClusterFailedChange(t *testing.T) {
 	})
 }
 
+// A failed change corrected in part is applied as corrected: the values
+// the correction replaces are not queued again first, which would fail
+// once more and keep the correction from being sent.
+func TestAccClusterCorrectedChange(t *testing.T) {
+	name := accDeploymentName("")
+	config := func(serverType string, minNodes, maxNodes int) string {
+		return accClusterConfig(name, fmt.Sprintf(`
+  server_type         = %q
+  autoscaling_enabled = true
+  min_nodes           = %d
+  max_nodes           = %d`, serverType, minNodes, maxNodes))
+	}
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckClustersDestroyed(t),
+		Steps: []resource.TestStep{
+			{Config: config("cx23", 1, 3)},
+			{Config: config("fail-x", 2, 5), ExpectError: regexp.MustCompile(`could\s+not\s+be\s+(completed|applied)`)},
+			{
+				Config: config("cx23", 2, 4),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(clusterAddress, "max_nodes", "4"),
+					accClusterIs(t, "cx23", 2, 4, defaultComponentBundle, defaultMaintenanceWeekday,
+						defaultMaintenanceHourUTC),
+				),
+			},
+		},
+	})
+}
+
 // An upgrade that fails leaves kubernetes_minor as it was. Applied together
 // with a change of the settings, the settings go first.
 func TestAccClusterFailedUpgrade(t *testing.T) {

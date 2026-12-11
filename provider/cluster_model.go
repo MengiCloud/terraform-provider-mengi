@@ -364,7 +364,9 @@ func settingsChange(plan, cur clusterResourceModel) (u client.ClusterUpdate, cha
 
 // failedSteps are the steps to queue again for the plan: after a failed
 // change, those with a setting the API stores as planned but the state
-// does not hold as applied.
+// does not hold as applied. A step the plan changes another setting of is
+// left to the change: its job applies the step as then stored, so queuing
+// the obsolete values first could fail again and block the correction.
 func failedSteps(plan, cur, applied clusterResourceModel, failed bool) []clusterStep {
 	if !failed {
 		return nil
@@ -373,11 +375,19 @@ func failedSteps(plan, cur, applied clusterResourceModel, failed bool) []cluster
 	for _, step := range clusterSteps {
 		planned, stored, held := step.values(plan.clusterStepValues), step.values(cur.clusterStepValues),
 			step.values(applied.clusterStepValues)
+		retry, corrected := false, false
 		for i := range planned {
-			if !planned[i].IsUnknown() && planned[i].Equal(stored[i]) && !planned[i].Equal(held[i]) {
-				steps = append(steps, step)
-				break
+			if planned[i].IsUnknown() {
+				continue
 			}
+			if planned[i].Equal(stored[i]) {
+				retry = retry || !planned[i].Equal(held[i])
+			} else {
+				corrected = true
+			}
+		}
+		if retry && !corrected {
+			steps = append(steps, step)
 		}
 	}
 	return steps
