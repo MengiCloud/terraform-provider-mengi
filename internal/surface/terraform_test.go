@@ -43,7 +43,7 @@ func TestFromProviderFindsWhatReplacesMengiResources(t *testing.T) {
 			t.Errorf("%s: replaced by %v, want %v", object, got, want)
 		}
 	}
-	if f := s.Objects["resource mengi_secret"]["value_wo"]; f.Output != None || f.Input != Optional {
+	if f := s.Objects["resource mengi_secret"]["value_wo"]; f.Output != None || f.Input != Optional || !f.WriteOnly {
 		t.Errorf("value_wo is %+v, want a write-only argument", f)
 	}
 	if f := s.Objects["provider"]["api_key"]; !f.Sensitive {

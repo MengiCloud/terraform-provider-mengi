@@ -43,6 +43,10 @@ type Field struct {
 	OutputSensitive bool `json:"output_sensitive,omitempty"`
 	// Replaces: changing the value replaces the resource.
 	Replaces bool `json:"replaces,omitempty"`
+	// WriteOnly: Terraform keeps the value out of plans and state. Losing
+	// it makes the value readable, secrets included, so a diff that changes
+	// it is never additive.
+	WriteOnly bool `json:"write_only,omitempty"`
 }
 
 // Surface maps each object of a provider, such as "resource mengi_secret"
@@ -197,6 +201,11 @@ func compare(o, n Field) []difference {
 		// Pulumi's Go and .NET SDKs type an output that may be unset
 		// differently from one that is always set.
 		d = append(d, difference{fmt.Sprintf("output changes from %q to %q", o.Output, n.Output), true})
+	}
+	if o.WriteOnly != n.WriteOnly {
+		// Losing write-only makes a value that Terraform kept out of plans
+		// and state readable, secrets included.
+		d = append(d, difference{fmt.Sprintf("write-only changes from %t to %t", o.WriteOnly, n.WriteOnly), true})
 	}
 	if o.Sensitive != n.Sensitive {
 		// Terraform refuses an output that shows a sensitive value unless

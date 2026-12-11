@@ -94,13 +94,20 @@ jobs:
             echo "head moved to $head_now since classification; a synchronize run decides it"
             exit 0
           fi
+          # Retargeting a pull request is not one of this workflow's events, so
+          # bind the decision to the branch it targets now, not only at trigger.
+          base_now=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
+          if [ "$base_now" != "main" ]; then
+            echo "base is now $base_now, not main; not deciding"
+            exit 0
+          fi
           # The REST protection endpoint needs admin, which the GITHUB_TOKEN
-          # has no scope for; the GraphQL rules read fine. Read the rule of the
-          # branch regen pull requests target (main), not of the default branch,
-          # which need not be the same.
+          # has no scope for; the GraphQL rule reads fine. Resolve it through
+          # the main ref, so a wildcard rule such as "*" that also protects
+          # main is found.
           required=$(gh api graphql \
-            -q '.data.repository.branchProtectionRules.nodes | map(select(.pattern == "main")) | .[0].requiredStatusCheckContexts // [] | length' \
-            -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){branchProtectionRules(first:100){nodes{pattern requiredStatusCheckContexts}}}}' \
+            -q '.data.repository.ref.branchProtectionRule.requiredStatusCheckContexts // [] | length' \
+            -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){ref(qualifiedName:"refs/heads/main"){branchProtectionRule{requiredStatusCheckContexts}}}}' \
             -F owner="${GITHUB_REPOSITORY%%/*}" -F name="${GITHUB_REPOSITORY#*/}")
           echo "required checks on main: $required"
           # Wait until every required check has completed, so a green run

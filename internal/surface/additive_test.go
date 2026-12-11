@@ -21,6 +21,7 @@ func TestAdditive(t *testing.T) {
 		{"a new required argument", []Change{{Object: "resource mengi_secret", Path: "note", What: "added as a required argument", Breaking: true}}, false},
 		{"an argument that becomes optional", []Change{{Object: "resource mengi_secret", Path: "name", What: `input changes from "required" to "optional"`}}, false},
 		{"an argument that stops replacing", []Change{{Object: "resource mengi_secret", Path: "name", What: "changing it no longer replaces the resource"}}, false},
+		{"a write-only argument becomes readable", []Change{{Object: "resource mengi_secret", Path: "value_wo", What: "write-only changes from true to false", Breaking: true}}, false},
 		{"additive and breaking", []Change{
 			{Object: "resource mengi_thing", What: "added"},
 			{Object: "resource mengi_secret", Path: "value", What: "removed", Breaking: true},
@@ -64,6 +65,11 @@ func TestDiffAdditive(t *testing.T) {
 			}, false},
 			{"an argument that becomes optional", func(s map[string]any) {
 				at(s, "objects", "resource mengi_secret")["name"] = map[string]any{"type": "string", "input": "optional", "output": "optional", "replaces": true}
+			}, false},
+			{"a write-only argument becomes readable", func(s map[string]any) {
+				wo := at(s, "objects", "resource mengi_secret")["value_wo"].(map[string]any)
+				delete(wo, "write_only")
+				wo["output"] = "optional"
 			}, false},
 		},
 		"pulumi.json": {

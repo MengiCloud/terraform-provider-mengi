@@ -238,7 +238,8 @@
       "value_wo": {
         "input": "optional",
         "sensitive": true,
-        "type": "string"
+        "type": "string",
+        "write_only": true
       },
       "value_wo_version": {
         "input": "optional",
