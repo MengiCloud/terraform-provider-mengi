@@ -128,22 +128,28 @@ func (l *pulumiLoader) resource(r pulumiResource) map[string]Field {
 // type into one set of fields.
 func (l *pulumiLoader) object(in, out pulumiObject) map[string]Field {
 	f := map[string]Field{}
-	l.add(f, "", in, out, nil)
+	l.add(f, "", pulumiSide{obj: in}, pulumiSide{obj: out})
 	return f
+}
+
+// pulumiSide is the inputs or the outputs of an object, with the object
+// types it is nested in, to find a type that contains itself.
+type pulumiSide struct {
+	obj  pulumiObject
+	seen []string
 }
 
 // add reads the property name from the inputs and the outputs on their own,
 // so that a change to either side counts.
-func (l *pulumiLoader) add(f map[string]Field, prefix string, in, out pulumiObject, seen []string) {
-	for _, name := range union(in.Properties, out.Properties) {
+func (l *pulumiLoader) add(f map[string]Field, prefix string, in, out pulumiSide) {
+	for _, name := range union(in.obj.Properties, out.obj.Properties) {
 		path := join(prefix, name)
-		field := Field{Input: need(in, name), Output: need(out, name)}
+		field := Field{Input: need(in.obj, name), Output: need(out.obj, name)}
 		var types []string
-		var nestedIn, nestedOut pulumiObject
-		refs := seen
+		var nestedIn, nestedOut pulumiSide
 		for _, side := range []struct {
-			obj    pulumiObject
-			nested *pulumiObject
+			pulumiSide
+			nested *pulumiSide
 		}{{in, &nestedIn}, {out, &nestedOut}} {
 			prop, ok := side.obj.Properties[name]
 			if !ok {
@@ -160,22 +166,19 @@ func (l *pulumiLoader) add(f map[string]Field, prefix string, in, out pulumiObje
 			if ref == "" {
 				continue
 			}
-			if slices.Contains(seen, ref) {
+			if slices.Contains(side.seen, ref) {
 				l.fail(fmt.Errorf("%s: type %s contains itself", path, ref))
 				return
 			}
-			*side.nested = l.types[ref].pulumiObject
-			if !slices.Contains(refs, ref) {
-				refs = append(slices.Clip(refs), ref)
-			}
+			*side.nested = pulumiSide{l.types[ref].pulumiObject, append(slices.Clip(side.seen), ref)}
 		}
 		field.Type = types[0]
 		if len(types) == 2 && types[0] != types[1] {
 			field.Type = "input " + types[0] + ", output " + types[1]
 		}
 		f[path] = field
-		if nestedIn.Properties != nil || nestedOut.Properties != nil {
-			l.add(f, path, nestedIn, nestedOut, refs)
+		if nestedIn.obj.Properties != nil || nestedOut.obj.Properties != nil {
+			l.add(f, path, nestedIn, nestedOut)
 		}
 	}
 }

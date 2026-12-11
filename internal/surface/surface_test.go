@@ -271,6 +271,30 @@ func TestDiffPulumiShapes(t *testing.T) {
 	}
 }
 
+// A type nested in itself is refused; an input and an output of different
+// object types, one of which holds the other, are not.
+func TestFromPulumiNestedTypes(t *testing.T) {
+	schema := func(aHolds string) string {
+		return `{"name": "x",
+			"resources": {"x:index:R": {
+				"inputProperties": {"p": {"$ref": "#/types/x:index:A"}},
+				"properties": {"p": {"$ref": "#/types/x:index:B"}}}},
+			"types": {
+				"x:index:A": {"type": "object", "properties": {"q": {"$ref": "#/types/x:index:` + aHolds + `"}}},
+				"x:index:B": {"type": "object", "properties": {"r": {"type": "string"}}}}}`
+	}
+	s, err := FromPulumi([]byte(schema("B")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := s.Objects["resource x:index:R"]["p.q.r"]; f.Input != Optional {
+		t.Errorf("p.q.r = %+v, want an optional input", f)
+	}
+	if _, err := FromPulumi([]byte(schema("A"))); err == nil || !strings.Contains(err.Error(), "contains itself") {
+		t.Errorf("a type nested in itself: %v, want it refused", err)
+	}
+}
+
 func TestFromPulumiRefusesUnionsOfObjects(t *testing.T) {
 	_, err := FromPulumi([]byte(`{"name": "x",
 		"resources": {"x:index:R": {"properties": {"p": {"oneOf": [{"$ref": "#/types/x:index:O"}, {"type": "string"}]}}}},
