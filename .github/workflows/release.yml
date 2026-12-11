@@ -247,6 +247,7 @@ jobs:
         run: |
           fail() { echo "::error::$1"; exit 1; }
           problem=$(scripts/release/check-last-release.sh 2>&1) || fail "$problem"
+          problem=$(scripts/release/check-draft.sh "$TAG" 2>&1) || fail "$problem"
           rc=0
           scripts/release/published.sh "$TAG" || rc=$?
           case $rc in

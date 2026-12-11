@@ -129,6 +129,8 @@ func TestNextVersionScript(t *testing.T) {
 case "$*" in
 */releases/tags/v0.1.0\ *) echo https://github.com/x/releases/v0.1.0 ;;
 */releases/tags/v0.0.9\ *) echo "gh: Bad credentials (HTTP 401)" >&2; exit 1 ;;
+*'tag_name == "v1.5.0"'*) echo https://github.com/x/releases/untagged-1 ;;
+*'tag_name == "'*) ;;
 *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
 `
@@ -146,6 +148,20 @@ esac
 		!strings.Contains(stderr, "v1.4.0, the last release tag before this commit, has no published release") {
 		t.Errorf("check-last-release.sh with v1.4.0 unpublished: %v\n%s; want it refused", err, stderr)
 	}
+	// A draft left by a release given up by deleting its tag is refused;
+	// a run again of a release, whose tag exists, reuses its own draft.
+	if _, stderr, err := run("scripts/release/check-draft.sh", "v1.5.0"); err == nil ||
+		!strings.Contains(stderr, "A draft release of v1.5.0 is left") {
+		t.Errorf("check-draft.sh v1.5.0 with a draft and no tag: %v\n%s; want it refused", err, stderr)
+	}
+	if _, stderr, err := run("scripts/release/check-draft.sh", "v1.6.0"); err != nil {
+		t.Errorf("check-draft.sh v1.6.0 without a draft: %v\n%s", err, stderr)
+	}
+	git("tag", "v1.5.0")
+	if _, stderr, err := run("scripts/release/check-draft.sh", "v1.5.0"); err != nil {
+		t.Errorf("check-draft.sh v1.5.0 with its tag: %v\n%s", err, stderr)
+	}
+	git("tag", "-d", "v1.5.0")
 	git("tag", "-d", "v1.4.0")
 	if out, stderr, err := run("scripts/release/check-last-release.sh"); err != nil || out != "v0.1.0 is published" {
 		t.Errorf("check-last-release.sh with v0.1.0 published = %q, %v\n%s", out, err, stderr)
