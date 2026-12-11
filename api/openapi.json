@@ -2688,6 +2688,18 @@
       ],
       "title": "Egress Ip"
      },
+     "endpoint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "URL of the cluster's Kubernetes API, the server its kubeconfig names; null until the cluster is up",
+      "title": "Endpoint"
+     },
      "error_message": {
       "anyOf": [
        {
@@ -2968,8 +2980,16 @@
         "type": "null"
        }
       ],
-      "description": "Why a change of the cluster's settings failed, read once observed_generation reached it; null when it succeeded. Cleared by the next change. The cluster keeps running either way",
+      "description": "Why a change of the cluster's settings failed, read once observed_generation reached it; null when it succeeded. Cleared by the next change, while update_failures keeps the step that failed. The cluster keeps running either way",
       "title": "Update Error"
+     },
+     "update_failures": {
+      "description": "The steps whose latest change failed, each kept until a later change of its settings is applied: the cluster runs every setting not named here as the cluster reads it, once observed_generation reaches generation",
+      "items": {
+       "$ref": "#/components/schemas/ClusterUpdateFailure"
+      },
+      "title": "Update Failures",
+      "type": "array"
      },
      "updated_at": {
       "format": "date-time",
@@ -3194,6 +3214,52 @@
     },
     "title": "ClusterUpdate",
     "type": "object"
+   },
+   "ClusterUpdateFailure": {
+    "description": "A step of the changes of a cluster's settings whose latest job failed. Until a later change of its\nsettings is applied, the cluster does not run them as the cluster reads them.",
+    "properties": {
+     "generation": {
+      "description": "The generation of the change whose job failed",
+      "title": "Generation",
+      "type": "integer"
+     },
+     "message": {
+      "description": "What failed, for the owner",
+      "title": "Message",
+      "type": "string"
+     },
+     "settings": {
+      "description": "The settings of PATCH /clusters/{id} the step applies",
+      "items": {
+       "type": "string"
+      },
+      "title": "Settings",
+      "type": "array"
+     },
+     "step": {
+      "$ref": "#/components/schemas/ClusterUpdateStep"
+     }
+    },
+    "required": [
+     "step",
+     "generation",
+     "settings",
+     "message"
+    ],
+    "title": "ClusterUpdateFailure",
+    "type": "object"
+   },
+   "ClusterUpdateStep": {
+    "description": "A part of a change of a cluster's settings, applied to the cluster on its own.",
+    "enum": [
+     "autoscaling",
+     "region_locations",
+     "server_type",
+     "registration",
+     "kubernetes"
+    ],
+    "title": "ClusterUpdateStep",
+    "type": "string"
    },
    "ComponentBundleUpdate": {
     "description": "Update a cluster's component bundle version.",
@@ -13224,8 +13290,43 @@
   },
   "/api/v1/clusters": {
    "get": {
-    "description": "List all clusters for the current user.\n\nThe status of a shared tier cluster is read live, so it always reflects\nthe actual cluster state.",
+    "description": "List the clusters the current user can access, one page (skip, limit) or all of them, in dashboard order.\n\nThe status of a shared tier cluster is read live, so it always reflects\nthe actual cluster state.",
     "operationId": "list_clusters_api_v1_clusters_get",
+    "parameters": [
+     {
+      "description": "Clusters to skip",
+      "in": "query",
+      "name": "skip",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "description": "Clusters to skip",
+       "minimum": 0,
+       "title": "Skip",
+       "type": "integer"
+      }
+     },
+     {
+      "description": "Most clusters to return; all when omitted",
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 100,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Most clusters to return; all when omitted",
+       "title": "Limit"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -13236,6 +13337,16 @@
        }
       },
       "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
      }
     },
     "summary": "List Clusters",

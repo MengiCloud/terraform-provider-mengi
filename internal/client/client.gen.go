@@ -177,6 +177,33 @@ func (e ClusterUpdateComponentBundleVersion) Valid() bool {
 	}
 }
 
+// Defines values for ClusterUpdateStep.
+const (
+	Autoscaling     ClusterUpdateStep = "autoscaling"
+	Kubernetes      ClusterUpdateStep = "kubernetes"
+	RegionLocations ClusterUpdateStep = "region_locations"
+	Registration    ClusterUpdateStep = "registration"
+	ServerType      ClusterUpdateStep = "server_type"
+)
+
+// Valid indicates whether the value is a known member of the ClusterUpdateStep enum.
+func (e ClusterUpdateStep) Valid() bool {
+	switch e {
+	case Autoscaling:
+		return true
+	case Kubernetes:
+		return true
+	case RegionLocations:
+		return true
+	case Registration:
+		return true
+	case ServerType:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DatabaseEngine.
 const (
 	Mysql      DatabaseEngine = "mysql"
@@ -418,7 +445,10 @@ type ClusterResponse struct {
 	// DnsCredentialId The DNS credential whose domain the cluster manages records in; null for none
 	DnsCredentialId nullable.Nullable[openapi_types.UUID] `json:"dns_credential_id,omitempty"`
 	EgressIp        nullable.Nullable[string]             `json:"egress_ip,omitempty"`
-	ErrorMessage    nullable.Nullable[string]             `json:"error_message,omitempty"`
+
+	// Endpoint URL of the cluster's Kubernetes API, the server its kubeconfig names; null until the cluster is up
+	Endpoint     nullable.Nullable[string] `json:"endpoint,omitempty"`
+	ErrorMessage nullable.Nullable[string] `json:"error_message,omitempty"`
 
 	// Generation Counts the accepted changes of the cluster's settings. PATCH /clusters/{id} answers with the generation its change got
 	Generation        *int                      `json:"generation,omitempty"`
@@ -459,8 +489,11 @@ type ClusterResponse struct {
 	TargetKubernetesVersion   nullable.Nullable[string]             `json:"target_kubernetes_version,omitempty"`
 	Tier                      ClusterTier                           `json:"tier"`
 
-	// UpdateError Why a change of the cluster's settings failed, read once observed_generation reached it; null when it succeeded. Cleared by the next change. The cluster keeps running either way
-	UpdateError             nullable.Nullable[string] `json:"update_error,omitempty"`
+	// UpdateError Why a change of the cluster's settings failed, read once observed_generation reached it; null when it succeeded. Cleared by the next change, while update_failures keeps the step that failed. The cluster keeps running either way
+	UpdateError nullable.Nullable[string] `json:"update_error,omitempty"`
+
+	// UpdateFailures The steps whose latest change failed, each kept until a later change of its settings is applied: the cluster runs every setting not named here as the cluster reads it, once observed_generation reaches generation
+	UpdateFailures          *[]ClusterUpdateFailure   `json:"update_failures,omitempty"`
 	UpdatedAt               time.Time                 `json:"updated_at"`
 	UpgradeAvailable        *bool                     `json:"upgrade_available,omitempty"`
 	UpgradeAvailableVersion nullable.Nullable[string] `json:"upgrade_available_version,omitempty"`
@@ -509,6 +542,25 @@ type ClusterUpdate struct {
 
 // ClusterUpdateComponentBundleVersion defines model for ClusterUpdate.ComponentBundleVersion.
 type ClusterUpdateComponentBundleVersion string
+
+// ClusterUpdateFailure A step of the changes of a cluster's settings whose latest job failed. Until a later change of its
+// settings is applied, the cluster does not run them as the cluster reads them.
+type ClusterUpdateFailure struct {
+	// Generation The generation of the change whose job failed
+	Generation int `json:"generation"`
+
+	// Message What failed, for the owner
+	Message string `json:"message"`
+
+	// Settings The settings of PATCH /clusters/{id} the step applies
+	Settings []string `json:"settings"`
+
+	// Step A part of a change of a cluster's settings, applied to the cluster on its own.
+	Step ClusterUpdateStep `json:"step"`
+}
+
+// ClusterUpdateStep A part of a change of a cluster's settings, applied to the cluster on its own.
+type ClusterUpdateStep string
 
 // ComponentBundleUpdate Update a cluster's component bundle version.
 type ComponentBundleUpdate struct {
@@ -936,6 +988,15 @@ type VolumeConfig struct {
 	SizeGb  *int                      `json:"sizeGb,omitempty"`
 }
 
+// ListClustersApiV1ClustersGetParams defines parameters for ListClustersApiV1ClustersGet.
+type ListClustersApiV1ClustersGetParams struct {
+	// Skip Clusters to skip
+	Skip *int `form:"skip,omitempty" json:"skip,omitempty"`
+
+	// Limit Most clusters to return; all when omitted
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetClusterApiV1ClustersClusterIdGetParams defines parameters for GetClusterApiV1ClustersClusterIdGet.
 type GetClusterApiV1ClustersClusterIdGetParams struct {
 	// IncludeRunning Also read the version and server types the nodes run (up to a few seconds)
@@ -1184,13 +1245,13 @@ type ClientInterface interface {
 
 	// ListClustersApiV1ClustersGet List Clusters
 	//
-	// List all clusters for the current user.
+	// List the clusters the current user can access, one page (skip, limit) or all of them, in dashboard order.
 	//
 	// The status of a shared tier cluster is read live, so it always reflects
 	// the actual cluster state.
 	//
 	// Corresponds with GET /api/v1/clusters (the `ListClustersApiV1ClustersGet` operationId).
-	ListClustersApiV1ClustersGet(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListClustersApiV1ClustersGet(ctx context.Context, params *ListClustersApiV1ClustersGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateClusterApiV1ClustersPostWithBody Create Cluster
 	//
@@ -1622,14 +1683,14 @@ type ClientInterface interface {
 
 // ListClustersApiV1ClustersGet List Clusters
 //
-// List all clusters for the current user.
+// List the clusters the current user can access, one page (skip, limit) or all of them, in dashboard order.
 //
 // The status of a shared tier cluster is read live, so it always reflects
 // the actual cluster state.
 //
 // Corresponds with GET /api/v1/clusters (the `ListClustersApiV1ClustersGet` operationId).
-func (c *Client) ListClustersApiV1ClustersGet(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListClustersApiV1ClustersGetRequest(c.Server)
+func (c *Client) ListClustersApiV1ClustersGet(ctx context.Context, params *ListClustersApiV1ClustersGetParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListClustersApiV1ClustersGetRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2438,7 +2499,7 @@ func (c *Client) GetSecretValueApiV1SecretsSecretNameValueGet(ctx context.Contex
 }
 
 // NewListClustersApiV1ClustersGetRequest constructs an http.Request for the ListClustersApiV1ClustersGet method
-func NewListClustersApiV1ClustersGetRequest(server string) (*http.Request, error) {
+func NewListClustersApiV1ClustersGetRequest(server string, params *ListClustersApiV1ClustersGetParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -2454,6 +2515,45 @@ func NewListClustersApiV1ClustersGetRequest(server string) (*http.Request, error
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Skip != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "skip", *params.Skip, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -3833,7 +3933,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListClustersApiV1ClustersGetWithResponse List Clusters
 	//
-	// List all clusters for the current user.
+	// List the clusters the current user can access, one page (skip, limit) or all of them, in dashboard order.
 	//
 	// The status of a shared tier cluster is read live, so it always reflects
 	// the actual cluster state.
@@ -3841,7 +3941,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /api/v1/clusters (the `ListClustersApiV1ClustersGet` operationId).
-	ListClustersApiV1ClustersGetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListClustersApiV1ClustersGetResponse, error)
+	ListClustersApiV1ClustersGetWithResponse(ctx context.Context, params *ListClustersApiV1ClustersGetParams, reqEditors ...RequestEditorFn) (*ListClustersApiV1ClustersGetResponse, error)
 
 	// CreateClusterApiV1ClustersPostWithBodyWithResponse Create Cluster
 	//
@@ -4306,11 +4406,18 @@ type ListClustersApiV1ClustersGetResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *ClusterListResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListClustersApiV1ClustersGetResponse) GetJSON200() *ClusterListResponse {
 	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r ListClustersApiV1ClustersGetResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
 }
 
 // GetBody returns the raw response body bytes
@@ -5571,7 +5678,7 @@ func (r GetSecretValueApiV1SecretsSecretNameValueGetResponse) ContentType() stri
 
 // ListClustersApiV1ClustersGetWithResponse List Clusters
 //
-// List all clusters for the current user.
+// List the clusters the current user can access, one page (skip, limit) or all of them, in dashboard order.
 //
 // The status of a shared tier cluster is read live, so it always reflects
 // the actual cluster state.
@@ -5579,8 +5686,8 @@ func (r GetSecretValueApiV1SecretsSecretNameValueGetResponse) ContentType() stri
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /api/v1/clusters (the `ListClustersApiV1ClustersGet` operationId).
-func (c *ClientWithResponses) ListClustersApiV1ClustersGetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListClustersApiV1ClustersGetResponse, error) {
-	rsp, err := c.ListClustersApiV1ClustersGet(ctx, reqEditors...)
+func (c *ClientWithResponses) ListClustersApiV1ClustersGetWithResponse(ctx context.Context, params *ListClustersApiV1ClustersGetParams, reqEditors ...RequestEditorFn) (*ListClustersApiV1ClustersGetResponse, error) {
+	rsp, err := c.ListClustersApiV1ClustersGet(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -6286,6 +6393,13 @@ func ParseListClustersApiV1ClustersGetResponse(rsp *http.Response) (*ListCluster
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
 
 	}
 

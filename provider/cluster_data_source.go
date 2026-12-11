@@ -147,7 +147,7 @@ func (d *clusterDataSource) byID(ctx context.Context, id uuid.UUID) (*client.Clu
 }
 
 func (d *clusterDataSource) byName(ctx context.Context, name string) (*client.ClusterResponse, error) {
-	out, err := d.api.ListClustersApiV1ClustersGetWithResponse(ctx)
+	out, err := d.api.ListClustersApiV1ClustersGetWithResponse(ctx, nil) // nil params: the API returns all clusters
 	if err == nil && out.JSON200 == nil {
 		err = apiError("list clusters", out.StatusCode(), out.Body)
 	}
