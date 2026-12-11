@@ -87,7 +87,7 @@ func addBlock(f map[string]Field, prefix string, b *tfprotov6.SchemaBlock) {
 func addAttributes(f map[string]Field, prefix string, attributes []*tfprotov6.SchemaAttribute) {
 	for _, a := range attributes {
 		path := join(prefix, a.Name)
-		field := Field{Input: input(a), Output: Optional, Sensitive: a.Sensitive}
+		field := Field{Input: input(a), Output: Optional, Sensitive: a.Sensitive, WriteOnly: a.WriteOnly}
 		if a.WriteOnly {
 			field.Output = None
 		}

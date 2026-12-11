@@ -1,0 +1,292 @@
+name: Regen
+
+# The regeneration rule for pull requests from regen/* branches, which
+# mengicloud's provider-regen workflow opens when the API changed: the
+# schema diff against main is classified by cmd/regenclassify. Additive
+# with every required check green enables auto-merge; anything else gets
+# the needs-review label and waits for a person. On a push to main that
+# merged a regen pull request, the matching MengiCloud/pulumi-mengi pull
+# request is opened through mengicloud's scripts/providers/regen_pr.py.
+# REGEN.md.
+#
+# workflow_dispatch classifies the current branch against main and changes
+# nothing. Never trigger on pull_request_target: it hands the secrets to
+# code from a fork.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The top level sets the ceiling: the decide job needs contents: write to
+# enable auto-merge.
+permissions:
+  contents: write
+
+concurrency:
+  group: regen-${{ github.event.pull_request.number || github.ref }}
+  # A push to main that merged a regen pull request must not be cancelled by a
+  # pull request event in the same group: it opens the Pulumi pull request.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  classify:
+    if: ${{ (github.event_name == 'pull_request' && startsWith(github.head_ref, 'regen/') && !github.event.pull_request.draft) || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 15
+    outputs:
+      verdict: ${{ steps.classify.outputs.verdict }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha || 'main' }}
+          path: base
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - id: classify
+        run: |
+          go run ./cmd/providerschema new-schema.json
+          (cd base && go run ./cmd/providerschema ../old-schema.json)
+          verdict=$(go run ./cmd/regenclassify old-schema.json new-schema.json 2> changes.txt)
+          cat changes.txt
+          { echo '## Schema diff'; sed 's/^/- /' changes.txt; } >> "$GITHUB_STEP_SUMMARY"
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+
+  decide:
+    needs: classify
+    if: ${{ github.event_name == 'pull_request' && needs.classify.outputs.verdict != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Enable auto-merge when additive and green, else label needs-review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # The PAT merges, so the merge's push event starts this workflow's own
+          # open-pulumi-pr job; a GITHUB_TOKEN merge would not.
+          REGEN_TOKEN: ${{ secrets.PROVIDER_REGEN_GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          # The base commit the classification compared against; decide refuses
+          # if main moved since, because the schema the PR merges into changed.
+          BASE: ${{ github.event.pull_request.base.sha }}
+          VERDICT: ${{ needs.classify.outputs.verdict }}
+        run: |
+          set -euo pipefail
+          # Never leave an armed auto-merge or an unlabeled non-additive head
+          # behind. An additive verdict's armed request is bound to the
+          # classified head via expectedHeadOid and cannot cover a newer head,
+          # so only a non-additive verdict revokes auto-merge here; that way a
+          # maintainer's own authorization on an additive regen PR is untouched.
+          stand_down() {
+            if [ "$VERDICT" != additive ]; then
+              gh pr merge "$PR" --disable-auto 2>/dev/null || true
+              gh label create needs-review \
+                --description "A regen pull request whose schema diff is not additive or whose required checks did not pass" \
+                2>/dev/null || true
+              gh pr edit "$PR" --add-label needs-review 2>/dev/null || true
+            fi
+          }
+          head_now=$(gh pr view "$PR" --json headRefOid -q .headRefOid)
+          if [ "$head_now" != "$HEAD" ]; then
+            echo "head moved to $head_now since classification; a synchronize run decides it"
+            stand_down
+            exit 0
+          fi
+          # Retargeting a pull request is not one of this workflow's events, so
+          # bind the decision to the branch it targets now, not only at trigger.
+          base_now=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
+          if [ "$base_now" != "main" ]; then
+            echo "base is now $base_now, not main; not deciding"
+            stand_down
+            exit 0
+          fi
+          # The REST protection endpoint needs admin, which the GITHUB_TOKEN
+          # has no scope for; the GraphQL rule reads fine. Resolve it through
+          # the main ref, so a wildcard rule such as "*" that also protects
+          # main is found.
+          required=$(gh api graphql \
+            -q '.data.repository.ref.branchProtectionRule.requiredStatusCheckContexts // [] | length' \
+            -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){ref(qualifiedName:"refs/heads/main"){branchProtectionRule{requiredStatusCheckContexts}}}}' \
+            -F owner="${GITHUB_REPOSITORY%%/*}" -F name="${GITHUB_REPOSITORY#*/}")
+          echo "required checks on main: $required"
+          # Wait until every required check has completed, so a green run
+          # decides and a failing one labels, without a later event.
+          checks='[]'
+          for _ in $(seq 1 40); do
+            # An empty required set makes gh exit non-zero; that is zero checks, not a failure.
+            checks=$(gh pr checks "$PR" --required --json name,bucket 2>/dev/null || echo '[]')
+            done=$(jq 'map(select(.bucket != "pending")) | length' <<< "$checks")
+            if [ "$done" -ge "$required" ]; then break; fi
+            echo "waiting for required checks: $done/$required completed"
+            sleep 30
+          done
+          # The wait above can span minutes; retargeting or a new push is not
+          # one of this workflow's events, so bind the decision to the head and
+          # base as they are now, not as they were before the wait.
+          head_now=$(gh pr view "$PR" --json headRefOid -q .headRefOid)
+          base_now=$(gh pr view "$PR" --json baseRefName,baseRefOid -q '[.baseRefName, .baseRefOid] | @tsv')
+          base_name=${base_now%%	*}
+          base_oid=${base_now##*	}
+          if [ "$head_now" != "$HEAD" ] || [ "$base_name" != "main" ] || [ "$base_oid" != "$BASE" ]; then
+            echo "head is now $head_now, base $base_name@$base_oid (classified against $BASE); a later event decides it"
+            stand_down
+            exit 0
+          fi
+          green=$(jq 'all(.[]; .bucket == "pass" or .bucket == "skipping")' <<< "$checks")
+          echo "verdict=$VERDICT completed=$done/$required all-green=$green"
+          if [ "$VERDICT" = additive ] && [ "$required" -gt 0 ] && [ "$done" -ge "$required" ] && [ "$green" = true ]; then
+            # expectedHeadOid binds the merge to the classified commit: if the
+            # head moved since the re-check above, the mutation fails instead of
+            # merging a different revision. A PR whose checks are all green and
+            # unblocked (CLEAN) merges at once; the rest is armed for auto-merge.
+            pr_id=$(gh pr view "$PR" --json id -q .id)
+            state=$(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)
+            if [ "$state" = "CLEAN" ]; then
+              GH_TOKEN="$REGEN_TOKEN" gh api graphql \
+                -f query='mutation($id:ID!,$head:GitObjectID!){mergePullRequest(input:{pullRequestId:$id,expectedHeadOid:$head,mergeMethod:SQUASH}){pullRequest{number state}}}' \
+                -F id="$pr_id" -F head="$HEAD"
+            else
+              GH_TOKEN="$REGEN_TOKEN" gh api graphql \
+                -f query='mutation($id:ID!,$head:GitObjectID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,expectedHeadOid:$head,mergeMethod:SQUASH}){pullRequest{number}}}' \
+                -F id="$pr_id" -F head="$HEAD"
+            fi
+            gh pr edit "$PR" --remove-label needs-review 2>/dev/null || true
+            echo "auto-merge enabled"
+          else
+            GH_TOKEN="$REGEN_TOKEN" gh pr merge "$PR" --disable-auto 2>/dev/null || true
+            gh label create needs-review \
+              --description "A regen pull request whose schema diff is not additive or whose required checks did not pass" \
+              2>/dev/null || true
+            gh pr edit "$PR" --add-label needs-review
+            echo "labelled needs-review"
+          fi
+
+  # Runs the Pulumi repository's own build (make bump-tf-provider), so this
+  # job holds no secret; the apply job does the pushing.
+  open-pulumi-pr:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.merged.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      # mengicloud is a private repository on git.mengi.cloud: the token is
+      # only for this clone, and the checkout below runs no code from it that
+      # could read it from .mengicloud/.git/config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          github-server-url: https://git.mengi.cloud
+          repository: mengi-cloud/mengicloud
+          ref: main
+          path: .mengicloud
+          token: ${{ secrets.MENGICLOUD_READ_TOKEN }}
+          persist-credentials: false
+      - name: Find the regen pull request this push merged
+        id: merged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          hit=$(gh api "repos/{owner}/{repo}/pulls?state=closed&sort=updated-desc&per_page=50" \
+            | jq --arg sha "$SHA" '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and (.head.ref | startswith("regen/")))] | first // empty')
+          if [ -z "$hit" ]; then
+            echo "no regen pull request was merged by $SHA"
+            exit 0
+          fi
+          echo "merged regen pull request: $(jq -r '"#\(.number) from \(.head.ref)"' <<< "$hit")"
+          echo "pr=$(jq -r .number <<< "$hit")" >> "$GITHUB_OUTPUT"
+          echo "sha=$(jq -r .merge_commit_sha <<< "$hit")" >> "$GITHUB_OUTPUT"
+      - name: Regenerate the Pulumi provider and plan
+        if: ${{ steps.merged.outputs.pr != '' }}
+        env:
+          SHA: ${{ steps.merged.outputs.sha }}
+        run: |
+          git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
+          bash .pulumi/scripts/install-pulumi.sh
+          python3 .mengicloud/scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi" --prepare --plan-file regen-plan.json
+          branch=$(jq -r '.open_branch // empty' regen-plan.json)
+          if [ -n "$branch" ]; then
+            git -C .pulumi bundle create "$GITHUB_WORKSPACE/regen.bundle" "refs/heads/$branch"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6
+        if: ${{ steps.merged.outputs.pr != '' }}
+        with:
+          name: regen-pulumi
+          path: |
+            regen-plan.json
+            regen.bundle
+          if-no-files-found: warn
+
+  # A fresh runner and a fresh checkout of mengicloud main, so nothing the
+  # prepare job ran can be the code this job runs with the token: the script
+  # lives in mengicloud, not in this repository.
+  open-pulumi-pr-apply:
+    needs: open-pulumi-pr
+    if: ${{ needs.open-pulumi-pr.outputs.sha != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # mengicloud is a private repository on git.mengi.cloud; the token is
+      # only for this clone and is not persisted, so the apply step's token
+      # never lands in its config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          github-server-url: https://git.mengi.cloud
+          repository: mengi-cloud/mengicloud
+          ref: main
+          token: ${{ secrets.MENGICLOUD_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      # The artifact comes from a job that ran the Pulumi provider's own
+      # scripts, so it is extracted into its own directory, never into the
+      # mengicloud checkout whose script this job runs with the token.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
+        with:
+          name: regen-pulumi
+          path: regen-artifact
+      - name: Clone the Pulumi provider and fetch the prepared branch
+        run: |
+          git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
+          branch=$(jq -r '.open_branch // empty' regen-artifact/regen-plan.json)
+          if [ -n "$branch" ]; then
+            # Absolute path: git -C .pulumi would resolve a relative one inside .pulumi.
+            git -C .pulumi fetch --quiet "$GITHUB_WORKSPACE/regen-artifact/regen.bundle" "refs/heads/$branch:refs/heads/$branch"
+          fi
+      - name: Push and open the Pulumi pull request
+        env:
+          PROVIDER_REGEN_GITHUB_TOKEN: ${{ secrets.PROVIDER_REGEN_GITHUB_TOKEN }}
+          SHA: ${{ needs.open-pulumi-pr.outputs.sha }}
+        run: python3 scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi" --apply --plan-file regen-artifact/regen-plan.json

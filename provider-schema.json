@@ -1131,7 +1131,8 @@
       "value_wo": {
         "type": "string",
         "input": "optional",
-        "sensitive": true
+        "sensitive": true,
+        "write_only": true
       },
       "value_wo_version": {
         "type": "number",
