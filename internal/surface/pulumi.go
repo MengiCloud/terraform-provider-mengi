@@ -151,7 +151,8 @@ func (l *pulumiLoader) add(f map[string]Field, prefix string, in, out pulumiSide
 		for _, side := range []struct {
 			pulumiSide
 			nested *pulumiSide
-		}{{in, &nestedIn}, {out, &nestedOut}} {
+			secret *bool
+		}{{in, &nestedIn, &field.Sensitive}, {out, &nestedOut, &field.OutputSensitive}} {
 			prop, ok := side.obj.Properties[name]
 			if !ok {
 				continue
@@ -162,7 +163,7 @@ func (l *pulumiLoader) add(f map[string]Field, prefix string, in, out pulumiSide
 				return
 			}
 			types = append(types, typ)
-			field.Sensitive = field.Sensitive || prop.Secret
+			*side.secret = prop.Secret
 			field.Replaces = field.Replaces || prop.ReplaceOnChanges || prop.WillReplaceOnChanges
 			if ref == "" {
 				continue

@@ -212,6 +212,12 @@ func TestDiffPulumi(t *testing.T) {
 		{"input becomes secret", func(s map[string]any) {
 			at(resource(s), "inputProperties", "name")["secret"] = true
 		}, Major, "breaking: resource " + deployment + ": name: sensitive changes from false to true"},
+		{"output stops being secret, input stays secret", func(s map[string]any) {
+			delete(at(s, "provider", "properties", "apiKey"), "secret")
+		}, Minor, "compatible: provider: apiKey: output sensitive changes from true to false"},
+		{"input stops being secret, output stays secret", func(s map[string]any) {
+			delete(at(s, "provider", "inputProperties", "apiKey"), "secret")
+		}, Minor, "compatible: provider: apiKey: sensitive changes from true to false"},
 		{"changing an input starts replacing the resource", func(s map[string]any) {
 			at(resource(s), "inputProperties", "replicas")["willReplaceOnChanges"] = true
 		}, Major, "breaking: resource " + deployment + ": replicas: changing it now replaces the resource"},

@@ -32,10 +32,15 @@ type Field struct {
 	// "list(string)". A nested object is "object", or a collection of
 	// them such as "list(object)", and its attributes are fields of their
 	// own.
-	Type      string `json:"type"`
-	Input     Need   `json:"input,omitempty"`
-	Output    Need   `json:"output,omitempty"`
-	Sensitive bool   `json:"sensitive,omitempty"`
+	Type   string `json:"type"`
+	Input  Need   `json:"input,omitempty"`
+	Output Need   `json:"output,omitempty"`
+	// Sensitive: the value is sensitive. Terraform marks an attribute
+	// once for both sides; Pulumi marks an input and an output secret
+	// apart, so there Sensitive is the input's marking and
+	// OutputSensitive the output's.
+	Sensitive       bool `json:"sensitive,omitempty"`
+	OutputSensitive bool `json:"output_sensitive,omitempty"`
 	// Replaces: changing the value replaces the resource.
 	Replaces bool `json:"replaces,omitempty"`
 }
@@ -197,6 +202,9 @@ func compare(o, n Field) []difference {
 		// Terraform refuses an output that shows a sensitive value unless
 		// the output is marked sensitive too.
 		d = append(d, difference{fmt.Sprintf("sensitive changes from %t to %t", o.Sensitive, n.Sensitive), n.Sensitive})
+	}
+	if o.OutputSensitive != n.OutputSensitive {
+		d = append(d, difference{fmt.Sprintf("output sensitive changes from %t to %t", o.OutputSensitive, n.OutputSensitive), n.OutputSensitive})
 	}
 	if o.Replaces != n.Replaces {
 		if n.Replaces {
