@@ -133,7 +133,13 @@ jobs:
           green=$(jq 'all(.[]; .bucket == "pass" or .bucket == "skipping")' <<< "$checks")
           echo "verdict=$VERDICT completed=$done/$required all-green=$green"
           if [ "$VERDICT" = additive ] && [ "$required" -gt 0 ] && [ "$done" -ge "$required" ] && [ "$green" = true ]; then
-            GH_TOKEN="$REGEN_TOKEN" gh pr merge "$PR" --auto --squash
+            # expectedHeadOid binds the auto-merge to the classified commit: if the
+            # head moved since the re-check above, the mutation fails instead of
+            # arming a merge for a different revision.
+            pr_id=$(gh pr view "$PR" --json id -q .id)
+            GH_TOKEN="$REGEN_TOKEN" gh api graphql \
+              -f query='mutation($id:ID!,$head:GitObjectID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,expectedHeadOid:$head,mergeMethod:SQUASH}){pullRequest{number}}}' \
+              -F id="$pr_id" -F head="$HEAD"
             gh pr edit "$PR" --remove-label needs-review 2>/dev/null || true
             echo "auto-merge enabled"
           else
