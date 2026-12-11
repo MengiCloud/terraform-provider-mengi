@@ -6672,6 +6672,9 @@ func ParseDeleteDatabaseApiV1DatabasesDatabaseIdDeleteResponse(rsp *http.Respons
 	case rsp.StatusCode == 204:
 		break // No content-type
 
+	case rsp.StatusCode == 409:
+		break // No content-type
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest HTTPValidationError
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

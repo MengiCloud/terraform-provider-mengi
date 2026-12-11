@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -555,27 +556,48 @@ func TestDatabaseInReplicationGroupIsNotDeleted(t *testing.T) {
 	}
 }
 
-// The credential secret names come from the API, not from a naming rule the
-// provider re-implements: the state carries what the API returned.
+// The credential secret names are whatever the API returned: the provider
+// maps them onto the model, it does not reconstruct a naming rule. The names
+// here deliberately follow no rule.
 func TestDatabaseCredentialSecretNamesComeFromTheAPI(t *testing.T) {
-	db := newFakeDatabase(t, "running")
-	api := db.api()
-	_, applied, diags := planAndApply(t, api.URL+"/api/v1", db.state(), databaseConfig(nil))
-	if errs := errorsAt(diags, ""); len(errs) > 0 {
-		t.Fatalf("apply: %v", errs)
+	raw := `{
+		"id": "` + testDatabaseID + `",
+		"credential_secrets": {
+			"host": "api-says-host", "port": "api-says-port", "database": "api-says-database",
+			"user": "api-says-user", "password": "api-says-password", "url": "api-says-url",
+			"external_host": "api-says-external-host", "external_url": "api-says-external-url"
+		}
+	}`
+	var d client.DatabaseResponse
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		t.Fatal(err)
 	}
-	var secrets map[string]tftypes.Value
-	if err := applied["credential_secrets"].As(&secrets); err != nil {
-		t.Fatalf("credential_secrets %v: %v", applied["credential_secrets"], err)
+	m := databaseFromAPI(&d)
+	attrs := m.CredentialSecrets.Attributes()
+	if len(attrs) != len(credentialSecretsAttrTypes) {
+		t.Fatalf("credential_secrets has %d attributes; want %d", len(attrs), len(credentialSecretsAttrTypes))
 	}
 	for field, want := range map[string]string{
-		"host": "db_0b7e3f42_DB_SHOP_HOST", "url": "db_0b7e3f42_DB_SHOP_URL",
-		"password": "db_0b7e3f42_DB_SHOP_PASSWORD", "external_url": "db_0b7e3f42_DB_SHOP_EXTERNAL_URL",
+		"host": "api-says-host", "port": "api-says-port", "database": "api-says-database",
+		"user": "api-says-user", "password": "api-says-password", "url": "api-says-url",
+		"external_host": "api-says-external-host", "external_url": "api-says-external-url",
 	} {
-		var got string
-		if err := secrets[field].As(&got); err != nil || got != want {
-			t.Errorf("credential_secrets.%s = %q (%v); want %q", field, got, err, want)
+		got, ok := attrs[field].(types.String)
+		if !ok || got.ValueString() != want {
+			t.Errorf("credential_secrets.%s = %v; want %q", field, attrs[field], want)
 		}
+	}
+}
+
+// A response without credential_secrets (an older API) leaves the object
+// null instead of failing.
+func TestDatabaseWithoutCredentialSecretsStaysNull(t *testing.T) {
+	var d client.DatabaseResponse
+	if err := json.Unmarshal([]byte(`{"id": "`+testDatabaseID+`"}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	if m := databaseFromAPI(&d); !m.CredentialSecrets.IsNull() {
+		t.Errorf("credential_secrets = %v; want null", m.CredentialSecrets)
 	}
 }
 

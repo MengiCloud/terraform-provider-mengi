@@ -16384,6 +16384,9 @@
      "204": {
       "description": "Successful Response"
      },
+     "409": {
+      "description": "The database is a member of a replication group; delete the group through DELETE /databases/replication-groups/{group_id} instead"
+     },
      "422": {
       "content": {
        "application/json": {
