@@ -87,6 +87,24 @@ func (e BackupsConfigSchedule) Valid() bool {
 	}
 }
 
+// Defines values for ClusterCreateComponentBundleVersion.
+const (
+	ClusterCreateComponentBundleVersionLatest ClusterCreateComponentBundleVersion = "latest"
+	ClusterCreateComponentBundleVersionStable ClusterCreateComponentBundleVersion = "stable"
+)
+
+// Valid indicates whether the value is a known member of the ClusterCreateComponentBundleVersion enum.
+func (e ClusterCreateComponentBundleVersion) Valid() bool {
+	switch e {
+	case ClusterCreateComponentBundleVersionLatest:
+		return true
+	case ClusterCreateComponentBundleVersionStable:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClusterStatus.
 const (
 	ClusterStatusDeleting     ClusterStatus = "deleting"
@@ -135,6 +153,24 @@ func (e ClusterTier) Valid() bool {
 	case Production:
 		return true
 	case Shared:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClusterUpdateComponentBundleVersion.
+const (
+	ClusterUpdateComponentBundleVersionLatest ClusterUpdateComponentBundleVersion = "latest"
+	ClusterUpdateComponentBundleVersionStable ClusterUpdateComponentBundleVersion = "stable"
+)
+
+// Valid indicates whether the value is a known member of the ClusterUpdateComponentBundleVersion enum.
+func (e ClusterUpdateComponentBundleVersion) Valid() bool {
+	switch e {
+	case ClusterUpdateComponentBundleVersionLatest:
+		return true
+	case ClusterUpdateComponentBundleVersionStable:
 		return true
 	default:
 		return false
@@ -315,6 +351,18 @@ type AdditionalPortProtocol string
 // AppType defines model for AppType.
 type AppType string
 
+// AutoscalingUpdate Schema for updating cluster autoscaling configuration.
+//
+// A bound that is omitted keeps the cluster's current value, so a caller
+// can toggle autoscaling or change the server type without repeating the
+// bounds it is not changing.
+type AutoscalingUpdate struct {
+	AutoscalingEnabled bool                      `json:"autoscaling_enabled"`
+	MaxNodes           nullable.Nullable[int]    `json:"max_nodes,omitempty"`
+	MinNodes           nullable.Nullable[int]    `json:"min_nodes,omitempty"`
+	ServerType         nullable.Nullable[string] `json:"server_type,omitempty"`
+}
+
 // BackupsConfig Scheduled backup configuration (stored in the deployment config).
 //
 // Backups capture the deployment's namespace: workload configuration,
@@ -329,6 +377,29 @@ type BackupsConfig struct {
 
 // BackupsConfigSchedule defines model for BackupsConfig.Schedule.
 type BackupsConfigSchedule string
+
+// ClusterCreate defines model for ClusterCreate.
+type ClusterCreate struct {
+	AutoscalingEnabled     *bool                                 `json:"autoscaling_enabled,omitempty"`
+	CloudCredentialId      nullable.Nullable[openapi_types.UUID] `json:"cloud_credential_id,omitempty"`
+	ComponentBundleVersion *ClusterCreateComponentBundleVersion  `json:"component_bundle_version,omitempty"`
+	GeographicRegion       nullable.Nullable[string]             `json:"geographic_region,omitempty"`
+	KubernetesVersion      nullable.Nullable[string]             `json:"kubernetes_version,omitempty"`
+	MaxNodes               nullable.Nullable[int]                `json:"max_nodes,omitempty"`
+	MinNodes               nullable.Nullable[int]                `json:"min_nodes,omitempty"`
+	MultiRegion            *bool                                 `json:"multi_region,omitempty"`
+	Name                   string                                `json:"name"`
+	OrganizationId         nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
+	Provider               nullable.Nullable[string]             `json:"provider,omitempty"`
+	Region                 nullable.Nullable[string]             `json:"region,omitempty"`
+	RegionLocations        nullable.Nullable[[]string]           `json:"region_locations,omitempty"`
+	ServerType             nullable.Nullable[string]             `json:"server_type,omitempty"`
+	Tier                   *ClusterTier                          `json:"tier,omitempty"`
+	UseByoc                *bool                                 `json:"use_byoc,omitempty"`
+}
+
+// ClusterCreateComponentBundleVersion defines model for ClusterCreate.ComponentBundleVersion.
+type ClusterCreateComponentBundleVersion string
 
 // ClusterListResponse defines model for ClusterListResponse.
 type ClusterListResponse struct {
@@ -400,6 +471,49 @@ type ClusterStatus string
 
 // ClusterTier defines model for ClusterTier.
 type ClusterTier string
+
+// ClusterUpdate Changes to a cluster's settings, applied as one change (PATCH /clusters/{id}).
+//
+// Send only the fields to change: an omitted or null field keeps its value,
+// except dns_credential_id, where null detaches the credential. A field equal
+// to the stored value changes nothing. A field the cluster cannot have is
+// refused only when it differs from the stored value. Fields a cluster cannot
+// change, such as name, provider, region and tier, are refused.
+type ClusterUpdate struct {
+	// AutoscalingEnabled Whether the cluster adds and removes worker nodes by load
+	AutoscalingEnabled nullable.Nullable[bool] `json:"autoscaling_enabled,omitempty"`
+
+	// ComponentBundleVersion Release channel of the cluster's components
+	ComponentBundleVersion nullable.Nullable[ClusterUpdateComponentBundleVersion] `json:"component_bundle_version,omitempty"`
+
+	// DnsCredentialId The validated DNS credential whose domain the cluster manages records in; null detaches it
+	DnsCredentialId nullable.Nullable[openapi_types.UUID] `json:"dns_credential_id,omitempty"`
+
+	// KubernetesMinor The Kubernetes minor, e.g. 1.36: the one the cluster runs, or the next one, which upgrades it
+	KubernetesMinor    nullable.Nullable[string] `json:"kubernetes_minor,omitempty"`
+	MaintenanceHourUtc nullable.Nullable[int]    `json:"maintenance_hour_utc,omitempty"`
+	MaintenanceWeekday nullable.Nullable[int]    `json:"maintenance_weekday,omitempty"`
+
+	// MaxNodes Most worker nodes
+	MaxNodes nullable.Nullable[int] `json:"max_nodes,omitempty"`
+
+	// MinNodes Fewest worker nodes
+	MinNodes nullable.Nullable[int] `json:"min_nodes,omitempty"`
+
+	// RegionLocations The datacenters a multi-region cluster's workers are spread over
+	RegionLocations nullable.Nullable[[]string] `json:"region_locations,omitempty"`
+
+	// ServerType Machine type of the worker nodes; a change replaces them one at a time
+	ServerType nullable.Nullable[string] `json:"server_type,omitempty"`
+}
+
+// ClusterUpdateComponentBundleVersion defines model for ClusterUpdate.ComponentBundleVersion.
+type ClusterUpdateComponentBundleVersion string
+
+// ComponentBundleUpdate Update a cluster's component bundle version.
+type ComponentBundleUpdate struct {
+	Version string `json:"version"`
+}
 
 // DatabaseCreate defines model for DatabaseCreate.
 type DatabaseCreate struct {
@@ -714,6 +828,11 @@ type OrganizationResponse struct {
 // OrganizationRole defines model for OrganizationRole.
 type OrganizationRole string
 
+// RegionLocationsUpdate Schema for updating multi-region locations on a Hetzner production cluster.
+type RegionLocationsUpdate struct {
+	RegionLocations []string `json:"region_locations"`
+}
+
 // SecretCreate defines model for SecretCreate.
 type SecretCreate struct {
 	DeploymentId nullable.Nullable[openapi_types.UUID] `json:"deployment_id,omitempty"`
@@ -831,6 +950,21 @@ type GetSecretValueApiV1SecretsSecretNameValueGetParams struct {
 	DatabaseId     *string             `form:"database_id,omitempty" json:"database_id,omitempty"`
 	OrganizationId *openapi_types.UUID `form:"organization_id,omitempty" json:"organization_id,omitempty"`
 }
+
+// CreateClusterApiV1ClustersPostJSONRequestBody defines body for CreateClusterApiV1ClustersPost for application/json ContentType.
+type CreateClusterApiV1ClustersPostJSONRequestBody = ClusterCreate
+
+// UpdateClusterApiV1ClustersClusterIdPatchJSONRequestBody defines body for UpdateClusterApiV1ClustersClusterIdPatch for application/json ContentType.
+type UpdateClusterApiV1ClustersClusterIdPatchJSONRequestBody = ClusterUpdate
+
+// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchJSONRequestBody defines body for UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch for application/json ContentType.
+type UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchJSONRequestBody = AutoscalingUpdate
+
+// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchJSONRequestBody defines body for UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch for application/json ContentType.
+type UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchJSONRequestBody = ComponentBundleUpdate
+
+// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchJSONRequestBody defines body for UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch for application/json ContentType.
+type UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchJSONRequestBody = RegionLocationsUpdate
 
 // CreateDatabaseApiV1DatabasesPostJSONRequestBody defines body for CreateDatabaseApiV1DatabasesPost for application/json ContentType.
 type CreateDatabaseApiV1DatabasesPostJSONRequestBody = DatabaseCreate
@@ -1024,6 +1158,31 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/clusters (the `ListClustersApiV1ClustersGet` operationId).
 	ListClustersApiV1ClustersGet(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateClusterApiV1ClustersPostWithBody Create Cluster
+	//
+	// Create a new Kubernetes cluster.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/clusters (the `CreateClusterApiV1ClustersPost` operationId).
+	CreateClusterApiV1ClustersPostWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateClusterApiV1ClustersPost Create Cluster
+	//
+	// Create a new Kubernetes cluster.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/clusters (the `CreateClusterApiV1ClustersPost` operationId).
+	CreateClusterApiV1ClustersPost(ctx context.Context, body CreateClusterApiV1ClustersPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteClusterApiV1ClustersClusterIdDelete Delete Cluster
+	//
+	// Delete a cluster.
+	//
+	// Corresponds with DELETE /api/v1/clusters/{cluster_id} (the `DeleteClusterApiV1ClustersClusterIdDelete` operationId).
+	DeleteClusterApiV1ClustersClusterIdDelete(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetClusterApiV1ClustersClusterIdGet Get Cluster
 	//
 	// Get a specific cluster.
@@ -1033,6 +1192,162 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/clusters/{cluster_id} (the `GetClusterApiV1ClustersClusterIdGet` operationId).
 	GetClusterApiV1ClustersClusterIdGet(ctx context.Context, clusterId openapi_types.UUID, params *GetClusterApiV1ClustersClusterIdGetParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClusterApiV1ClustersClusterIdPatchWithBody Update Cluster
+	//
+	// Change a cluster's settings in one request.
+	//
+	// Send only the settings to change; each one is changed as its own
+	// endpoint changes it, with the same checks, and all of them are stored
+	// together or, when one is refused, none of them. The answer is the
+	// cluster with its `generation` raised by one for the change. Some
+	// settings take effect on the cluster's nodes after the answer: the change
+	// is in effect once `observed_generation` reaches that `generation`, and
+	// `update_error` says when it could not be applied. A request that changes
+	// nothing answers the cluster as it is.
+	//
+	// Setting `kubernetes_minor` to the next minor version upgrades the
+	// cluster, which is applied once the upgrade is done. Such an upgrade is
+	// refused with 409 while another upgrade or change of the cluster is under
+	// way, or together with other changes in the same request.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id} (the `UpdateClusterApiV1ClustersClusterIdPatch` operationId).
+	UpdateClusterApiV1ClustersClusterIdPatchWithBody(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClusterApiV1ClustersClusterIdPatch Update Cluster
+	//
+	// Change a cluster's settings in one request.
+	//
+	// Send only the settings to change; each one is changed as its own
+	// endpoint changes it, with the same checks, and all of them are stored
+	// together or, when one is refused, none of them. The answer is the
+	// cluster with its `generation` raised by one for the change. Some
+	// settings take effect on the cluster's nodes after the answer: the change
+	// is in effect once `observed_generation` reaches that `generation`, and
+	// `update_error` says when it could not be applied. A request that changes
+	// nothing answers the cluster as it is.
+	//
+	// Setting `kubernetes_minor` to the next minor version upgrades the
+	// cluster, which is applied once the upgrade is done. Such an upgrade is
+	// refused with 409 while another upgrade or change of the cluster is under
+	// way, or together with other changes in the same request.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id} (the `UpdateClusterApiV1ClustersClusterIdPatch` operationId).
+	UpdateClusterApiV1ClustersClusterIdPatch(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterApiV1ClustersClusterIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBody Update Cluster Autoscaling
+	//
+	// Update autoscaling configuration for a cluster.
+	//
+	// This endpoint allows enabling/disabling autoscaling and adjusting
+	// min/max node counts. Changes take effect on the next scaling event.
+	//
+	// Note: shared tier clusters are scaled by the platform, not per cluster.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/autoscaling (the `UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch` operationId).
+	UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBody(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch Update Cluster Autoscaling
+	//
+	// Update autoscaling configuration for a cluster.
+	//
+	// This endpoint allows enabling/disabling autoscaling and adjusting
+	// min/max node counts. Changes take effect on the next scaling event.
+	//
+	// Note: shared tier clusters are scaled by the platform, not per cluster.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/autoscaling (the `UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch` operationId).
+	UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBody Update Cluster Component Bundle
+	//
+	// Update the component bundle channel for a cluster.
+	//
+	// The component bundle determines which versions of the platform's
+	// components (ingress, certificates, monitoring) the cluster runs.
+	//
+	// Valid values:
+	// - 'stable': the platform-blessed release (recommended)
+	// - 'latest': always the newest component versions
+	//
+	// The change takes effect within a few minutes.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/component-bundle (the `UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch` operationId).
+	UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBody(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch Update Cluster Component Bundle
+	//
+	// Update the component bundle channel for a cluster.
+	//
+	// The component bundle determines which versions of the platform's
+	// components (ingress, certificates, monitoring) the cluster runs.
+	//
+	// Valid values:
+	// - 'stable': the platform-blessed release (recommended)
+	// - 'latest': always the newest component versions
+	//
+	// The change takes effect within a few minutes.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/component-bundle (the `UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch` operationId).
+	UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet Download Cluster Kubeconfig
+	//
+	// Download the kubeconfig for a cluster the user administers.
+	//
+	// Hands out full cluster access, so org clusters require the ADMIN role
+	// (same gate as autoscaling changes).
+	//
+	// Corresponds with GET /api/v1/clusters/{cluster_id}/kubeconfig (the `DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet` operationId).
+	DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBody Update Cluster Region Locations
+	//
+	// Update multi-region locations for a Hetzner production cluster.
+	//
+	// Changes which eu-central datacenters worker nodes are distributed across.
+	// Servers may be recreated in the new locations.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/region-locations (the `UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch` operationId).
+	UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBody(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch Update Cluster Region Locations
+	//
+	// Update multi-region locations for a Hetzner production cluster.
+	//
+	// Changes which eu-central datacenters worker nodes are distributed across.
+	// Servers may be recreated in the new locations.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/region-locations (the `UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch` operationId).
+	UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost Retry Cluster Server Type
+	//
+	// Resume a node-type change that did not complete.
+	//
+	// Starts the rollover to the cluster's current server type again. It
+	// works out which nodes are still on the old type from the nodes
+	// themselves and keeps any replacement nodes that already came up, so a
+	// retry continues where the previous attempt stopped.
+	//
+	// Corresponds with POST /api/v1/clusters/{cluster_id}/server-type/retry (the `RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost` operationId).
+	RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDatabasesApiV1DatabasesGet List Databases
 	//
@@ -1288,6 +1603,61 @@ func (c *Client) ListClustersApiV1ClustersGet(ctx context.Context, reqEditors ..
 	return c.Client.Do(req)
 }
 
+// CreateClusterApiV1ClustersPostWithBody Create Cluster
+//
+// Create a new Kubernetes cluster.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/clusters (the `CreateClusterApiV1ClustersPost` operationId).
+func (c *Client) CreateClusterApiV1ClustersPostWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateClusterApiV1ClustersPostRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateClusterApiV1ClustersPost Create Cluster
+//
+// Create a new Kubernetes cluster.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/clusters (the `CreateClusterApiV1ClustersPost` operationId).
+func (c *Client) CreateClusterApiV1ClustersPost(ctx context.Context, body CreateClusterApiV1ClustersPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateClusterApiV1ClustersPostRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteClusterApiV1ClustersClusterIdDelete Delete Cluster
+//
+// Delete a cluster.
+//
+// Corresponds with DELETE /api/v1/clusters/{cluster_id} (the `DeleteClusterApiV1ClustersClusterIdDelete` operationId).
+func (c *Client) DeleteClusterApiV1ClustersClusterIdDelete(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteClusterApiV1ClustersClusterIdDeleteRequest(c.Server, clusterId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetClusterApiV1ClustersClusterIdGet Get Cluster
 //
 // Get a specific cluster.
@@ -1298,6 +1668,262 @@ func (c *Client) ListClustersApiV1ClustersGet(ctx context.Context, reqEditors ..
 // Corresponds with GET /api/v1/clusters/{cluster_id} (the `GetClusterApiV1ClustersClusterIdGet` operationId).
 func (c *Client) GetClusterApiV1ClustersClusterIdGet(ctx context.Context, clusterId openapi_types.UUID, params *GetClusterApiV1ClustersClusterIdGetParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetClusterApiV1ClustersClusterIdGetRequest(c.Server, clusterId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateClusterApiV1ClustersClusterIdPatchWithBody Update Cluster
+//
+// Change a cluster's settings in one request.
+//
+// Send only the settings to change; each one is changed as its own
+// endpoint changes it, with the same checks, and all of them are stored
+// together or, when one is refused, none of them. The answer is the
+// cluster with its `generation` raised by one for the change. Some
+// settings take effect on the cluster's nodes after the answer: the change
+// is in effect once `observed_generation` reaches that `generation`, and
+// `update_error` says when it could not be applied. A request that changes
+// nothing answers the cluster as it is.
+//
+// Setting `kubernetes_minor` to the next minor version upgrades the
+// cluster, which is applied once the upgrade is done. Such an upgrade is
+// refused with 409 while another upgrade or change of the cluster is under
+// way, or together with other changes in the same request.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id} (the `UpdateClusterApiV1ClustersClusterIdPatch` operationId).
+func (c *Client) UpdateClusterApiV1ClustersClusterIdPatchWithBody(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClusterApiV1ClustersClusterIdPatchRequestWithBody(c.Server, clusterId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateClusterApiV1ClustersClusterIdPatch Update Cluster
+//
+// Change a cluster's settings in one request.
+//
+// Send only the settings to change; each one is changed as its own
+// endpoint changes it, with the same checks, and all of them are stored
+// together or, when one is refused, none of them. The answer is the
+// cluster with its `generation` raised by one for the change. Some
+// settings take effect on the cluster's nodes after the answer: the change
+// is in effect once `observed_generation` reaches that `generation`, and
+// `update_error` says when it could not be applied. A request that changes
+// nothing answers the cluster as it is.
+//
+// Setting `kubernetes_minor` to the next minor version upgrades the
+// cluster, which is applied once the upgrade is done. Such an upgrade is
+// refused with 409 while another upgrade or change of the cluster is under
+// way, or together with other changes in the same request.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id} (the `UpdateClusterApiV1ClustersClusterIdPatch` operationId).
+func (c *Client) UpdateClusterApiV1ClustersClusterIdPatch(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterApiV1ClustersClusterIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClusterApiV1ClustersClusterIdPatchRequest(c.Server, clusterId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBody Update Cluster Autoscaling
+//
+// Update autoscaling configuration for a cluster.
+//
+// This endpoint allows enabling/disabling autoscaling and adjusting
+// min/max node counts. Changes take effect on the next scaling event.
+//
+// Note: shared tier clusters are scaled by the platform, not per cluster.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/autoscaling (the `UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch` operationId).
+func (c *Client) UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBody(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchRequestWithBody(c.Server, clusterId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch Update Cluster Autoscaling
+//
+// Update autoscaling configuration for a cluster.
+//
+// This endpoint allows enabling/disabling autoscaling and adjusting
+// min/max node counts. Changes take effect on the next scaling event.
+//
+// Note: shared tier clusters are scaled by the platform, not per cluster.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/autoscaling (the `UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch` operationId).
+func (c *Client) UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchRequest(c.Server, clusterId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBody Update Cluster Component Bundle
+//
+// Update the component bundle channel for a cluster.
+//
+// The component bundle determines which versions of the platform's
+// components (ingress, certificates, monitoring) the cluster runs.
+//
+// Valid values:
+// - 'stable': the platform-blessed release (recommended)
+// - 'latest': always the newest component versions
+//
+// The change takes effect within a few minutes.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/component-bundle (the `UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch` operationId).
+func (c *Client) UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBody(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchRequestWithBody(c.Server, clusterId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch Update Cluster Component Bundle
+//
+// Update the component bundle channel for a cluster.
+//
+// The component bundle determines which versions of the platform's
+// components (ingress, certificates, monitoring) the cluster runs.
+//
+// Valid values:
+// - 'stable': the platform-blessed release (recommended)
+// - 'latest': always the newest component versions
+//
+// The change takes effect within a few minutes.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/component-bundle (the `UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch` operationId).
+func (c *Client) UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchRequest(c.Server, clusterId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet Download Cluster Kubeconfig
+//
+// Download the kubeconfig for a cluster the user administers.
+//
+// Hands out full cluster access, so org clusters require the ADMIN role
+// (same gate as autoscaling changes).
+//
+// Corresponds with GET /api/v1/clusters/{cluster_id}/kubeconfig (the `DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet` operationId).
+func (c *Client) DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetRequest(c.Server, clusterId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBody Update Cluster Region Locations
+//
+// Update multi-region locations for a Hetzner production cluster.
+//
+// Changes which eu-central datacenters worker nodes are distributed across.
+// Servers may be recreated in the new locations.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/region-locations (the `UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch` operationId).
+func (c *Client) UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBody(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchRequestWithBody(c.Server, clusterId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch Update Cluster Region Locations
+//
+// Update multi-region locations for a Hetzner production cluster.
+//
+// Changes which eu-central datacenters worker nodes are distributed across.
+// Servers may be recreated in the new locations.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/region-locations (the `UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch` operationId).
+func (c *Client) UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchRequest(c.Server, clusterId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost Retry Cluster Server Type
+//
+// Resume a node-type change that did not complete.
+//
+// Starts the rollover to the cluster's current server type again. It
+// works out which nodes are still on the old type from the nodes
+// themselves and keeps any replacement nodes that already came up, so a
+// retry continues where the previous attempt stopped.
+//
+// Corresponds with POST /api/v1/clusters/{cluster_id}/server-type/retry (the `RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost` operationId).
+func (c *Client) RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostRequest(c.Server, clusterId)
 	if err != nil {
 		return nil, err
 	}
@@ -1798,6 +2424,80 @@ func NewListClustersApiV1ClustersGetRequest(server string) (*http.Request, error
 	return req, nil
 }
 
+// NewCreateClusterApiV1ClustersPostRequest calls the generic CreateClusterApiV1ClustersPost builder with application/json body
+func NewCreateClusterApiV1ClustersPostRequest(server string, body CreateClusterApiV1ClustersPostJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateClusterApiV1ClustersPostRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateClusterApiV1ClustersPostRequestWithBody constructs an http.Request for the CreateClusterApiV1ClustersPost method, with any body, and a specified content type
+func NewCreateClusterApiV1ClustersPostRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/clusters"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteClusterApiV1ClustersClusterIdDeleteRequest constructs an http.Request for the DeleteClusterApiV1ClustersClusterIdDelete method
+func NewDeleteClusterApiV1ClustersClusterIdDeleteRequest(server string, clusterId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cluster_id", clusterId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/clusters/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetClusterApiV1ClustersClusterIdGetRequest constructs an http.Request for the GetClusterApiV1ClustersClusterIdGet method
 func NewGetClusterApiV1ClustersClusterIdGetRequest(server string, clusterId openapi_types.UUID, params *GetClusterApiV1ClustersClusterIdGetParams) (*http.Request, error) {
 	var err error
@@ -1852,6 +2552,262 @@ func NewGetClusterApiV1ClustersClusterIdGetRequest(server string, clusterId open
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateClusterApiV1ClustersClusterIdPatchRequest calls the generic UpdateClusterApiV1ClustersClusterIdPatch builder with application/json body
+func NewUpdateClusterApiV1ClustersClusterIdPatchRequest(server string, clusterId openapi_types.UUID, body UpdateClusterApiV1ClustersClusterIdPatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateClusterApiV1ClustersClusterIdPatchRequestWithBody(server, clusterId, "application/json", bodyReader)
+}
+
+// NewUpdateClusterApiV1ClustersClusterIdPatchRequestWithBody constructs an http.Request for the UpdateClusterApiV1ClustersClusterIdPatch method, with any body, and a specified content type
+func NewUpdateClusterApiV1ClustersClusterIdPatchRequestWithBody(server string, clusterId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cluster_id", clusterId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/clusters/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchRequest calls the generic UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch builder with application/json body
+func NewUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchRequest(server string, clusterId openapi_types.UUID, body UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchRequestWithBody(server, clusterId, "application/json", bodyReader)
+}
+
+// NewUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchRequestWithBody constructs an http.Request for the UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch method, with any body, and a specified content type
+func NewUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchRequestWithBody(server string, clusterId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cluster_id", clusterId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/clusters/" + pathParam0 + "/autoscaling"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchRequest calls the generic UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch builder with application/json body
+func NewUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchRequest(server string, clusterId openapi_types.UUID, body UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchRequestWithBody(server, clusterId, "application/json", bodyReader)
+}
+
+// NewUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchRequestWithBody constructs an http.Request for the UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch method, with any body, and a specified content type
+func NewUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchRequestWithBody(server string, clusterId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cluster_id", clusterId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/clusters/" + pathParam0 + "/component-bundle"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetRequest constructs an http.Request for the DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet method
+func NewDownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetRequest(server string, clusterId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cluster_id", clusterId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/clusters/" + pathParam0 + "/kubeconfig"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchRequest calls the generic UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch builder with application/json body
+func NewUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchRequest(server string, clusterId openapi_types.UUID, body UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchRequestWithBody(server, clusterId, "application/json", bodyReader)
+}
+
+// NewUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchRequestWithBody constructs an http.Request for the UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch method, with any body, and a specified content type
+func NewUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchRequestWithBody(server string, clusterId openapi_types.UUID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cluster_id", clusterId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/clusters/" + pathParam0 + "/region-locations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostRequest constructs an http.Request for the RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost method
+func NewRetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostRequest(server string, clusterId openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "cluster_id", clusterId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/clusters/" + pathParam0 + "/server-type/retry"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -2847,6 +3803,33 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/clusters (the `ListClustersApiV1ClustersGet` operationId).
 	ListClustersApiV1ClustersGetWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListClustersApiV1ClustersGetResponse, error)
 
+	// CreateClusterApiV1ClustersPostWithBodyWithResponse Create Cluster
+	//
+	// Create a new Kubernetes cluster.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/clusters (the `CreateClusterApiV1ClustersPost` operationId).
+	CreateClusterApiV1ClustersPostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateClusterApiV1ClustersPostResponse, error)
+
+	// CreateClusterApiV1ClustersPostWithResponse Create Cluster
+	//
+	// Create a new Kubernetes cluster.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/clusters (the `CreateClusterApiV1ClustersPost` operationId).
+	CreateClusterApiV1ClustersPostWithResponse(ctx context.Context, body CreateClusterApiV1ClustersPostJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateClusterApiV1ClustersPostResponse, error)
+
+	// DeleteClusterApiV1ClustersClusterIdDeleteWithResponse Delete Cluster
+	//
+	// Delete a cluster.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/v1/clusters/{cluster_id} (the `DeleteClusterApiV1ClustersClusterIdDelete` operationId).
+	DeleteClusterApiV1ClustersClusterIdDeleteWithResponse(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteClusterApiV1ClustersClusterIdDeleteResponse, error)
+
 	// GetClusterApiV1ClustersClusterIdGetWithResponse Get Cluster
 	//
 	// Get a specific cluster.
@@ -2858,6 +3841,166 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/clusters/{cluster_id} (the `GetClusterApiV1ClustersClusterIdGet` operationId).
 	GetClusterApiV1ClustersClusterIdGetWithResponse(ctx context.Context, clusterId openapi_types.UUID, params *GetClusterApiV1ClustersClusterIdGetParams, reqEditors ...RequestEditorFn) (*GetClusterApiV1ClustersClusterIdGetResponse, error)
+
+	// UpdateClusterApiV1ClustersClusterIdPatchWithBodyWithResponse Update Cluster
+	//
+	// Change a cluster's settings in one request.
+	//
+	// Send only the settings to change; each one is changed as its own
+	// endpoint changes it, with the same checks, and all of them are stored
+	// together or, when one is refused, none of them. The answer is the
+	// cluster with its `generation` raised by one for the change. Some
+	// settings take effect on the cluster's nodes after the answer: the change
+	// is in effect once `observed_generation` reaches that `generation`, and
+	// `update_error` says when it could not be applied. A request that changes
+	// nothing answers the cluster as it is.
+	//
+	// Setting `kubernetes_minor` to the next minor version upgrades the
+	// cluster, which is applied once the upgrade is done. Such an upgrade is
+	// refused with 409 while another upgrade or change of the cluster is under
+	// way, or together with other changes in the same request.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id} (the `UpdateClusterApiV1ClustersClusterIdPatch` operationId).
+	UpdateClusterApiV1ClustersClusterIdPatchWithBodyWithResponse(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClusterApiV1ClustersClusterIdPatchResponse, error)
+
+	// UpdateClusterApiV1ClustersClusterIdPatchWithResponse Update Cluster
+	//
+	// Change a cluster's settings in one request.
+	//
+	// Send only the settings to change; each one is changed as its own
+	// endpoint changes it, with the same checks, and all of them are stored
+	// together or, when one is refused, none of them. The answer is the
+	// cluster with its `generation` raised by one for the change. Some
+	// settings take effect on the cluster's nodes after the answer: the change
+	// is in effect once `observed_generation` reaches that `generation`, and
+	// `update_error` says when it could not be applied. A request that changes
+	// nothing answers the cluster as it is.
+	//
+	// Setting `kubernetes_minor` to the next minor version upgrades the
+	// cluster, which is applied once the upgrade is done. Such an upgrade is
+	// refused with 409 while another upgrade or change of the cluster is under
+	// way, or together with other changes in the same request.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id} (the `UpdateClusterApiV1ClustersClusterIdPatch` operationId).
+	UpdateClusterApiV1ClustersClusterIdPatchWithResponse(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterApiV1ClustersClusterIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClusterApiV1ClustersClusterIdPatchResponse, error)
+
+	// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBodyWithResponse Update Cluster Autoscaling
+	//
+	// Update autoscaling configuration for a cluster.
+	//
+	// This endpoint allows enabling/disabling autoscaling and adjusting
+	// min/max node counts. Changes take effect on the next scaling event.
+	//
+	// Note: shared tier clusters are scaled by the platform, not per cluster.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/autoscaling (the `UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch` operationId).
+	UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBodyWithResponse(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse, error)
+
+	// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithResponse Update Cluster Autoscaling
+	//
+	// Update autoscaling configuration for a cluster.
+	//
+	// This endpoint allows enabling/disabling autoscaling and adjusting
+	// min/max node counts. Changes take effect on the next scaling event.
+	//
+	// Note: shared tier clusters are scaled by the platform, not per cluster.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/autoscaling (the `UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch` operationId).
+	UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithResponse(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse, error)
+
+	// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBodyWithResponse Update Cluster Component Bundle
+	//
+	// Update the component bundle channel for a cluster.
+	//
+	// The component bundle determines which versions of the platform's
+	// components (ingress, certificates, monitoring) the cluster runs.
+	//
+	// Valid values:
+	// - 'stable': the platform-blessed release (recommended)
+	// - 'latest': always the newest component versions
+	//
+	// The change takes effect within a few minutes.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/component-bundle (the `UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch` operationId).
+	UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBodyWithResponse(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse, error)
+
+	// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithResponse Update Cluster Component Bundle
+	//
+	// Update the component bundle channel for a cluster.
+	//
+	// The component bundle determines which versions of the platform's
+	// components (ingress, certificates, monitoring) the cluster runs.
+	//
+	// Valid values:
+	// - 'stable': the platform-blessed release (recommended)
+	// - 'latest': always the newest component versions
+	//
+	// The change takes effect within a few minutes.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/component-bundle (the `UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch` operationId).
+	UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithResponse(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse, error)
+
+	// DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetWithResponse Download Cluster Kubeconfig
+	//
+	// Download the kubeconfig for a cluster the user administers.
+	//
+	// Hands out full cluster access, so org clusters require the ADMIN role
+	// (same gate as autoscaling changes).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/clusters/{cluster_id}/kubeconfig (the `DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet` operationId).
+	DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetWithResponse(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse, error)
+
+	// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBodyWithResponse Update Cluster Region Locations
+	//
+	// Update multi-region locations for a Hetzner production cluster.
+	//
+	// Changes which eu-central datacenters worker nodes are distributed across.
+	// Servers may be recreated in the new locations.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/region-locations (the `UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch` operationId).
+	UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBodyWithResponse(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse, error)
+
+	// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithResponse Update Cluster Region Locations
+	//
+	// Update multi-region locations for a Hetzner production cluster.
+	//
+	// Changes which eu-central datacenters worker nodes are distributed across.
+	// Servers may be recreated in the new locations.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /api/v1/clusters/{cluster_id}/region-locations (the `UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch` operationId).
+	UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithResponse(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse, error)
+
+	// RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostWithResponse Retry Cluster Server Type
+	//
+	// Resume a node-type change that did not complete.
+	//
+	// Starts the rollover to the cluster's current server type again. It
+	// works out which nodes are still on the old type from the nodes
+	// themselves and keeps any replacement nodes that already came up, so a
+	// retry continues where the previous attempt stopped.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/clusters/{cluster_id}/server-type/retry (the `RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost` operationId).
+	RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostWithResponse(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse, error)
 
 	// ListDatabasesApiV1DatabasesGetWithResponse List Databases
 	//
@@ -3156,6 +4299,102 @@ func (r ListClustersApiV1ClustersGetResponse) ContentType() string {
 	return ""
 }
 
+type CreateClusterApiV1ClustersPostResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ClusterResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateClusterApiV1ClustersPostResponse) GetJSON200() *ClusterResponse {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r CreateClusterApiV1ClustersPostResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateClusterApiV1ClustersPostResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateClusterApiV1ClustersPostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateClusterApiV1ClustersPostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateClusterApiV1ClustersPostResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteClusterApiV1ClustersClusterIdDeleteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *any
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteClusterApiV1ClustersClusterIdDeleteResponse) GetJSON200() *any {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r DeleteClusterApiV1ClustersClusterIdDeleteResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteClusterApiV1ClustersClusterIdDeleteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteClusterApiV1ClustersClusterIdDeleteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteClusterApiV1ClustersClusterIdDeleteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteClusterApiV1ClustersClusterIdDeleteResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetClusterApiV1ClustersClusterIdGetResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3198,6 +4437,294 @@ func (r GetClusterApiV1ClustersClusterIdGetResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetClusterApiV1ClustersClusterIdGetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateClusterApiV1ClustersClusterIdPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ClusterResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateClusterApiV1ClustersClusterIdPatchResponse) GetJSON200() *ClusterResponse {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r UpdateClusterApiV1ClustersClusterIdPatchResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateClusterApiV1ClustersClusterIdPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateClusterApiV1ClustersClusterIdPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateClusterApiV1ClustersClusterIdPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateClusterApiV1ClustersClusterIdPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ClusterResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse) GetJSON200() *ClusterResponse {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ClusterResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse) GetJSON200() *ClusterResponse {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *any
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse) GetJSON200() *any {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ClusterResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse) GetJSON200() *ClusterResponse {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ClusterResponse
+	// JSON422 the response for an HTTP 422 `application/json` response
+	JSON422 *HTTPValidationError
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse) GetJSON200() *ClusterResponse {
+	return r.JSON200
+}
+
+// GetJSON422 returns the response for an HTTP 422 `application/json` response
+func (r RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse) GetJSON422() *HTTPValidationError {
+	return r.JSON422
+}
+
+// GetBody returns the raw response body bytes
+func (r RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4017,6 +5544,51 @@ func (c *ClientWithResponses) ListClustersApiV1ClustersGetWithResponse(ctx conte
 	return ParseListClustersApiV1ClustersGetResponse(rsp)
 }
 
+// CreateClusterApiV1ClustersPostWithBodyWithResponse Create Cluster
+//
+// Create a new Kubernetes cluster.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/clusters (the `CreateClusterApiV1ClustersPost` operationId).
+func (c *ClientWithResponses) CreateClusterApiV1ClustersPostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateClusterApiV1ClustersPostResponse, error) {
+	rsp, err := c.CreateClusterApiV1ClustersPostWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateClusterApiV1ClustersPostResponse(rsp)
+}
+
+// CreateClusterApiV1ClustersPostWithResponse Create Cluster
+//
+// Create a new Kubernetes cluster.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/clusters (the `CreateClusterApiV1ClustersPost` operationId).
+func (c *ClientWithResponses) CreateClusterApiV1ClustersPostWithResponse(ctx context.Context, body CreateClusterApiV1ClustersPostJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateClusterApiV1ClustersPostResponse, error) {
+	rsp, err := c.CreateClusterApiV1ClustersPost(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateClusterApiV1ClustersPostResponse(rsp)
+}
+
+// DeleteClusterApiV1ClustersClusterIdDeleteWithResponse Delete Cluster
+//
+// Delete a cluster.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/v1/clusters/{cluster_id} (the `DeleteClusterApiV1ClustersClusterIdDelete` operationId).
+func (c *ClientWithResponses) DeleteClusterApiV1ClustersClusterIdDeleteWithResponse(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DeleteClusterApiV1ClustersClusterIdDeleteResponse, error) {
+	rsp, err := c.DeleteClusterApiV1ClustersClusterIdDelete(ctx, clusterId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteClusterApiV1ClustersClusterIdDeleteResponse(rsp)
+}
+
 // GetClusterApiV1ClustersClusterIdGetWithResponse Get Cluster
 //
 // Get a specific cluster.
@@ -4033,6 +5605,226 @@ func (c *ClientWithResponses) GetClusterApiV1ClustersClusterIdGetWithResponse(ct
 		return nil, err
 	}
 	return ParseGetClusterApiV1ClustersClusterIdGetResponse(rsp)
+}
+
+// UpdateClusterApiV1ClustersClusterIdPatchWithBodyWithResponse Update Cluster
+//
+// Change a cluster's settings in one request.
+//
+// Send only the settings to change; each one is changed as its own
+// endpoint changes it, with the same checks, and all of them are stored
+// together or, when one is refused, none of them. The answer is the
+// cluster with its `generation` raised by one for the change. Some
+// settings take effect on the cluster's nodes after the answer: the change
+// is in effect once `observed_generation` reaches that `generation`, and
+// `update_error` says when it could not be applied. A request that changes
+// nothing answers the cluster as it is.
+//
+// Setting `kubernetes_minor` to the next minor version upgrades the
+// cluster, which is applied once the upgrade is done. Such an upgrade is
+// refused with 409 while another upgrade or change of the cluster is under
+// way, or together with other changes in the same request.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id} (the `UpdateClusterApiV1ClustersClusterIdPatch` operationId).
+func (c *ClientWithResponses) UpdateClusterApiV1ClustersClusterIdPatchWithBodyWithResponse(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClusterApiV1ClustersClusterIdPatchResponse, error) {
+	rsp, err := c.UpdateClusterApiV1ClustersClusterIdPatchWithBody(ctx, clusterId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClusterApiV1ClustersClusterIdPatchResponse(rsp)
+}
+
+// UpdateClusterApiV1ClustersClusterIdPatchWithResponse Update Cluster
+//
+// Change a cluster's settings in one request.
+//
+// Send only the settings to change; each one is changed as its own
+// endpoint changes it, with the same checks, and all of them are stored
+// together or, when one is refused, none of them. The answer is the
+// cluster with its `generation` raised by one for the change. Some
+// settings take effect on the cluster's nodes after the answer: the change
+// is in effect once `observed_generation` reaches that `generation`, and
+// `update_error` says when it could not be applied. A request that changes
+// nothing answers the cluster as it is.
+//
+// Setting `kubernetes_minor` to the next minor version upgrades the
+// cluster, which is applied once the upgrade is done. Such an upgrade is
+// refused with 409 while another upgrade or change of the cluster is under
+// way, or together with other changes in the same request.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id} (the `UpdateClusterApiV1ClustersClusterIdPatch` operationId).
+func (c *ClientWithResponses) UpdateClusterApiV1ClustersClusterIdPatchWithResponse(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterApiV1ClustersClusterIdPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClusterApiV1ClustersClusterIdPatchResponse, error) {
+	rsp, err := c.UpdateClusterApiV1ClustersClusterIdPatch(ctx, clusterId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClusterApiV1ClustersClusterIdPatchResponse(rsp)
+}
+
+// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBodyWithResponse Update Cluster Autoscaling
+//
+// Update autoscaling configuration for a cluster.
+//
+// This endpoint allows enabling/disabling autoscaling and adjusting
+// min/max node counts. Changes take effect on the next scaling event.
+//
+// Note: shared tier clusters are scaled by the platform, not per cluster.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/autoscaling (the `UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch` operationId).
+func (c *ClientWithResponses) UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBodyWithResponse(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse, error) {
+	rsp, err := c.UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithBody(ctx, clusterId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse(rsp)
+}
+
+// UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithResponse Update Cluster Autoscaling
+//
+// Update autoscaling configuration for a cluster.
+//
+// This endpoint allows enabling/disabling autoscaling and adjusting
+// min/max node counts. Changes take effect on the next scaling event.
+//
+// Note: shared tier clusters are scaled by the platform, not per cluster.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/autoscaling (the `UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch` operationId).
+func (c *ClientWithResponses) UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithResponse(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse, error) {
+	rsp, err := c.UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatch(ctx, clusterId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse(rsp)
+}
+
+// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBodyWithResponse Update Cluster Component Bundle
+//
+// Update the component bundle channel for a cluster.
+//
+// The component bundle determines which versions of the platform's
+// components (ingress, certificates, monitoring) the cluster runs.
+//
+// Valid values:
+// - 'stable': the platform-blessed release (recommended)
+// - 'latest': always the newest component versions
+//
+// The change takes effect within a few minutes.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/component-bundle (the `UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch` operationId).
+func (c *ClientWithResponses) UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBodyWithResponse(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse, error) {
+	rsp, err := c.UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithBody(ctx, clusterId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse(rsp)
+}
+
+// UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithResponse Update Cluster Component Bundle
+//
+// Update the component bundle channel for a cluster.
+//
+// The component bundle determines which versions of the platform's
+// components (ingress, certificates, monitoring) the cluster runs.
+//
+// Valid values:
+// - 'stable': the platform-blessed release (recommended)
+// - 'latest': always the newest component versions
+//
+// The change takes effect within a few minutes.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/component-bundle (the `UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch` operationId).
+func (c *ClientWithResponses) UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithResponse(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse, error) {
+	rsp, err := c.UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatch(ctx, clusterId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse(rsp)
+}
+
+// DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetWithResponse Download Cluster Kubeconfig
+//
+// Download the kubeconfig for a cluster the user administers.
+//
+// Hands out full cluster access, so org clusters require the ADMIN role
+// (same gate as autoscaling changes).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/clusters/{cluster_id}/kubeconfig (the `DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet` operationId).
+func (c *ClientWithResponses) DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetWithResponse(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse, error) {
+	rsp, err := c.DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGet(ctx, clusterId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse(rsp)
+}
+
+// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBodyWithResponse Update Cluster Region Locations
+//
+// Update multi-region locations for a Hetzner production cluster.
+//
+// Changes which eu-central datacenters worker nodes are distributed across.
+// Servers may be recreated in the new locations.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/region-locations (the `UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch` operationId).
+func (c *ClientWithResponses) UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBodyWithResponse(ctx context.Context, clusterId openapi_types.UUID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse, error) {
+	rsp, err := c.UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithBody(ctx, clusterId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse(rsp)
+}
+
+// UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithResponse Update Cluster Region Locations
+//
+// Update multi-region locations for a Hetzner production cluster.
+//
+// Changes which eu-central datacenters worker nodes are distributed across.
+// Servers may be recreated in the new locations.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /api/v1/clusters/{cluster_id}/region-locations (the `UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch` operationId).
+func (c *ClientWithResponses) UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithResponse(ctx context.Context, clusterId openapi_types.UUID, body UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse, error) {
+	rsp, err := c.UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatch(ctx, clusterId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse(rsp)
+}
+
+// RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostWithResponse Retry Cluster Server Type
+//
+// Resume a node-type change that did not complete.
+//
+// Starts the rollover to the cluster's current server type again. It
+// works out which nodes are still on the old type from the nodes
+// themselves and keeps any replacement nodes that already came up, so a
+// retry continues where the previous attempt stopped.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/clusters/{cluster_id}/server-type/retry (the `RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost` operationId).
+func (c *ClientWithResponses) RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostWithResponse(ctx context.Context, clusterId openapi_types.UUID, reqEditors ...RequestEditorFn) (*RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse, error) {
+	rsp, err := c.RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPost(ctx, clusterId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse(rsp)
 }
 
 // ListDatabasesApiV1DatabasesGetWithResponse List Databases
@@ -4454,6 +6246,72 @@ func ParseListClustersApiV1ClustersGetResponse(rsp *http.Response) (*ListCluster
 	return response, nil
 }
 
+// ParseCreateClusterApiV1ClustersPostResponse parses an HTTP response from a CreateClusterApiV1ClustersPostWithResponse call
+func ParseCreateClusterApiV1ClustersPostResponse(rsp *http.Response) (*CreateClusterApiV1ClustersPostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateClusterApiV1ClustersPostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClusterResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteClusterApiV1ClustersClusterIdDeleteResponse parses an HTTP response from a DeleteClusterApiV1ClustersClusterIdDeleteWithResponse call
+func ParseDeleteClusterApiV1ClustersClusterIdDeleteResponse(rsp *http.Response) (*DeleteClusterApiV1ClustersClusterIdDeleteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteClusterApiV1ClustersClusterIdDeleteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetClusterApiV1ClustersClusterIdGetResponse parses an HTTP response from a GetClusterApiV1ClustersClusterIdGetWithResponse call
 func ParseGetClusterApiV1ClustersClusterIdGetResponse(rsp *http.Response) (*GetClusterApiV1ClustersClusterIdGetResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -4463,6 +6321,204 @@ func ParseGetClusterApiV1ClustersClusterIdGetResponse(rsp *http.Response) (*GetC
 	}
 
 	response := &GetClusterApiV1ClustersClusterIdGetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClusterResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateClusterApiV1ClustersClusterIdPatchResponse parses an HTTP response from a UpdateClusterApiV1ClustersClusterIdPatchWithResponse call
+func ParseUpdateClusterApiV1ClustersClusterIdPatchResponse(rsp *http.Response) (*UpdateClusterApiV1ClustersClusterIdPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateClusterApiV1ClustersClusterIdPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClusterResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse parses an HTTP response from a UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchWithResponse call
+func ParseUpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse(rsp *http.Response) (*UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateClusterAutoscalingApiV1ClustersClusterIdAutoscalingPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClusterResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse parses an HTTP response from a UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchWithResponse call
+func ParseUpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse(rsp *http.Response) (*UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateClusterComponentBundleApiV1ClustersClusterIdComponentBundlePatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClusterResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse parses an HTTP response from a DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetWithResponse call
+func ParseDownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse(rsp *http.Response) (*DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DownloadClusterKubeconfigApiV1ClustersClusterIdKubeconfigGetResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse parses an HTTP response from a UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchWithResponse call
+func ParseUpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse(rsp *http.Response) (*UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateClusterRegionLocationsApiV1ClustersClusterIdRegionLocationsPatchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ClusterResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest HTTPValidationError
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse parses an HTTP response from a RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostWithResponse call
+func ParseRetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse(rsp *http.Response) (*RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RetryClusterServerTypeApiV1ClustersClusterIdServerTypeRetryPostResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
