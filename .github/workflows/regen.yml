@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
-      pull-requests: read
+      pull-requests: write
       issues: write
     steps:
       - name: Enable auto-merge when additive and green, else label needs-review
@@ -95,10 +95,12 @@ jobs:
             exit 0
           fi
           # The REST protection endpoint needs admin, which the GITHUB_TOKEN
-          # has no scope for; the GraphQL rule on the default branch reads fine.
+          # has no scope for; the GraphQL rules read fine. Read the rule of the
+          # branch regen pull requests target (main), not of the default branch,
+          # which need not be the same.
           required=$(gh api graphql \
-            -q '.data.repository.defaultBranchRef.branchProtectionRule.requiredStatusCheckContexts | length' \
-            -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{branchProtectionRule{requiredStatusCheckContexts}}}}' \
+            -q '.data.repository.branchProtectionRules.nodes | map(select(.pattern == "main")) | .[0].requiredStatusCheckContexts // [] | length' \
+            -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){branchProtectionRules(first:100){nodes{pattern requiredStatusCheckContexts}}}}' \
             -F owner="${GITHUB_REPOSITORY%%/*}" -F name="${GITHUB_REPOSITORY#*/}")
           echo "required checks on main: $required"
           # Wait until every required check has completed, so a green run

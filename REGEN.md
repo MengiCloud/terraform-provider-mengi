@@ -59,3 +59,11 @@ them itself:
 
 The same two settings (Allow auto-merge, branch protection with required
 checks) are needed on MengiCloud/pulumi-mengi for its regen pull requests.
+
+One hardening recommendation, also set by a human: `PROVIDER_REGEN_GITHUB_TOKEN`
+is a repository secret, so any workflow a same-repository branch can run may
+request it before a human reviews that branch. Creating a GitHub
+**environment** (Settings, Environments) with **required reviewers** and
+pointing the `decide` job at it (`environment: <name>`) closes that: the
+auto-merge decision then waits for a reviewer's approval instead of running
+on an unreviewed branch. Not enabled here because it is a repository setting.
