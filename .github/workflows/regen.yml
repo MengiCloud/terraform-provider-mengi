@@ -237,7 +237,8 @@ jobs:
           git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
           branch=$(jq -r '.open_branch // empty' regen-artifact/regen-plan.json)
           if [ -n "$branch" ]; then
-            git -C .pulumi fetch --quiet "regen-artifact/regen.bundle" "refs/heads/$branch:refs/heads/$branch"
+            # Absolute path: git -C .pulumi would resolve a relative one inside .pulumi.
+            git -C .pulumi fetch --quiet "$GITHUB_WORKSPACE/regen-artifact/regen.bundle" "refs/heads/$branch:refs/heads/$branch"
           fi
       - name: Push and open the Pulumi pull request
         env:

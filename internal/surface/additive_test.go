@@ -36,6 +36,36 @@ func TestAdditive(t *testing.T) {
 	}
 }
 
+// A legacy surface (generated before write_only was recorded) marks a
+// write-only attribute only by its absent output; the new flag alone must
+// not make the diff breaking.
+func TestLegacyWriteOnlyFlagIsNotBreaking(t *testing.T) {
+	old := Surface{Kind: "terraform", Objects: map[string]map[string]Field{
+		"resource mengi_secret": {"value_wo": {Type: "string", Input: Optional, Sensitive: true}},
+	}}
+	new := Surface{Kind: "terraform", Objects: map[string]map[string]Field{
+		"resource mengi_secret": {"value_wo": {Type: "string", Input: Optional, Sensitive: true, WriteOnly: true}},
+	}}
+	changes, err := Diff(old, new)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !Additive(changes) {
+		t.Errorf("recording write-only on a legacy field is breaking: %q", changes)
+	}
+	// Losing it — the field becomes readable — is still breaking.
+	readable := Surface{Kind: "terraform", Objects: map[string]map[string]Field{
+		"resource mengi_secret": {"value_wo": {Type: "string", Input: Optional, Output: Optional, Sensitive: true}},
+	}}
+	changes, err = Diff(new, readable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Additive(changes) {
+		t.Errorf("losing write-only is additive: %q", changes)
+	}
+}
+
 // TestDiffAdditive runs each fixture through Diff, so a change of the What
 // wording in Diff or compare fails here instead of reaching a workflow.
 func TestDiffAdditive(t *testing.T) {

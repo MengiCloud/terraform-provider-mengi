@@ -202,10 +202,15 @@ func compare(o, n Field) []difference {
 		// differently from one that is always set.
 		d = append(d, difference{fmt.Sprintf("output changes from %q to %q", o.Output, n.Output), true})
 	}
-	if o.WriteOnly != n.WriteOnly {
+	// A field the old surface left unreadable counts as write-only even
+	// without the recorded flag: surfaces generated before write_only was
+	// recorded mark a write-only attribute only by its absent output.
+	oWO := o.WriteOnly || o.Output == None
+	nWO := n.WriteOnly || n.Output == None
+	if oWO != nWO {
 		// Losing write-only makes a value that Terraform kept out of plans
 		// and state readable, secrets included.
-		d = append(d, difference{fmt.Sprintf("write-only changes from %t to %t", o.WriteOnly, n.WriteOnly), true})
+		d = append(d, difference{fmt.Sprintf("write-only changes from %t to %t", oWO, nWO), true})
 	}
 	if o.Sensitive != n.Sensitive {
 		// Terraform refuses an output that shows a sensitive value unless
