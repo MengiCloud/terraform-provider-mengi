@@ -225,18 +225,22 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+      # The artifact comes from a job that ran the Pulumi provider's own
+      # scripts, so it is extracted into its own directory, never into the
+      # mengicloud checkout whose script this job runs with the token.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v6
         with:
           name: regen-pulumi
+          path: regen-artifact
       - name: Clone the Pulumi provider and fetch the prepared branch
         run: |
           git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
-          branch=$(jq -r '.open_branch // empty' regen-plan.json)
+          branch=$(jq -r '.open_branch // empty' regen-artifact/regen-plan.json)
           if [ -n "$branch" ]; then
-            git -C .pulumi fetch --quiet "$GITHUB_WORKSPACE/regen.bundle" "refs/heads/$branch:refs/heads/$branch"
+            git -C .pulumi fetch --quiet "regen-artifact/regen.bundle" "refs/heads/$branch:refs/heads/$branch"
           fi
       - name: Push and open the Pulumi pull request
         env:
           PROVIDER_REGEN_GITHUB_TOKEN: ${{ secrets.PROVIDER_REGEN_GITHUB_TOKEN }}
           SHA: ${{ needs.open-pulumi-pr.outputs.sha }}
-        run: python3 scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi" --apply --plan-file regen-plan.json
+        run: python3 scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi" --apply --plan-file regen-artifact/regen-plan.json
