@@ -21,11 +21,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# The top level sets the ceiling: the decide job needs contents: write (to
-# enable auto-merge) and administration: read (to read the required checks).
+# The top level sets the ceiling: the decide job needs contents: write to
+# enable auto-merge.
 permissions:
   contents: write
-  administration: read
 
 concurrency:
   group: regen-${{ github.event.pull_request.number || github.ref }}
@@ -75,7 +74,6 @@ jobs:
       contents: write
       pull-requests: read
       issues: write
-      administration: read
     steps:
       - name: Enable auto-merge when additive and green, else label needs-review
         env:
@@ -94,8 +92,12 @@ jobs:
             echo "head moved to $head_now since classification; a synchronize run decides it"
             exit 0
           fi
-          required=$(gh api "repos/{owner}/{repo}/branches/main/protection/required_status_checks" \
-            --jq '.contexts // [] | length')
+          # The REST protection endpoint needs admin, which the GITHUB_TOKEN
+          # has no scope for; the GraphQL rule on the default branch reads fine.
+          required=$(gh api graphql \
+            -q '.data.repository.defaultBranchRef.branchProtectionRule.requiredStatusCheckContexts | length' \
+            -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{branchProtectionRule{requiredStatusCheckContexts}}}}' \
+            -F owner="${GITHUB_REPOSITORY%%/*}" -F name="${GITHUB_REPOSITORY#*/}")
           echo "required checks on main: $required"
           # Wait until every required check has completed, so a green run
           # decides and a failing one labels, without a later event.
