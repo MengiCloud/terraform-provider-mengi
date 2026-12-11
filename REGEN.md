@@ -1,0 +1,55 @@
+# Regeneration pull requests
+
+Pull requests from `regen/*` branches are opened by
+[mengicloud](../mengi-cloud/mengicloud)'s provider-regen workflow when the
+API changed (`regen/api-<shortsha>`), and this repository's own regen
+workflow when a `regen/*` pull request was merged (`regen/tf-<shortsha>` in
+MengiCloud/pulumi-mengi). They regenerate the client (or pin the new
+terraform-provider-mengi) from the API spec; no hand edits belong in them.
+
+## The merge rule
+
+`.github/workflows/regen.yml` classifies the pull request's schema diff
+against `main` with `cmd/regenclassify` (built on `internal/surface`, the
+same comparison `cmd/nextversion` uses for releases):
+
+- **additive** (only new objects, optional arguments, readable outputs) and
+  every required check green: auto-merge is enabled (`--auto --squash`).
+- **anything else**: the pull request is labelled `needs-review` and waits
+  for a person. Auto-merge is disabled again if it was on.
+
+A push to `main` that merged a `regen/*` pull request opens the matching
+MengiCloud/pulumi-mengi pull request through mengicloud's
+`scripts/providers/regen_pr.py pulumi <commit>`, which runs
+`make bump-tf-provider REF=<commit>` there and regenerates; the same rule
+governs that pull request in the Pulumi repository.
+
+`workflow_dispatch` on the regen workflow classifies the current branch
+against `main` and changes nothing.
+
+## Set once, by a human
+
+The rule needs three settings on this repository; the workflow cannot set
+them itself:
+
+1. **Allow auto-merge**: Settings, General, Pull Requests, "Allow
+   auto-merge". Without it `gh pr merge --auto` fails and nothing merges by
+   itself.
+2. **Branch protection on `main`** naming the required status checks, at
+   least the `check` job of `.github/workflows/ci.yml`. The workflow reads
+   the required contexts through the API and merges only when all of them
+   completed green; with none configured it always labels `needs-review`.
+3. **Secrets** (Settings, Secrets and variables, Actions):
+   - `MENGICLOUD_READ_TOKEN`: a git.mengi.cloud token that can read
+     `mengi-cloud/mengicloud` (already needed by ci.yml's acceptance job);
+     the regen workflow clones mengicloud main with it to run
+     `scripts/providers/regen_pr.py`.
+   - `PROVIDER_REGEN_GITHUB_TOKEN`: a GitHub token that can push branches
+     and open, comment on and close pull requests in
+     MengiCloud/pulumi-mengi: a classic PAT with the `repo` scope, or a
+     fine-grained PAT with `contents: write` and `pull-requests: write` on
+     that repository. It is read from the environment and only sent as an
+     `AUTHORIZATION` header; never logged, never in a clone's config.
+
+The same two settings (Allow auto-merge, branch protection with required
+checks) are needed on MengiCloud/pulumi-mengi for its regen pull requests.
