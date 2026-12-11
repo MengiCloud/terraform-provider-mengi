@@ -1,3 +1,8 @@
+variable "db_password" {
+  type      = string
+  sensitive = true
+}
+
 data "mengi_cluster" "prod" {
   name = "prod-eu"
 }

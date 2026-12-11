@@ -25,7 +25,9 @@ from app.services.organization_service import ensure_personal_organization
 EMAIL = "tfacc@example.com"
 TEAM_ID = uuid.UUID("7f0e0000-0000-4000-8000-0000000acc01")
 TEAM_SLUG = "tfacc-team"
-CLUSTER_NAME = "tfacc-cluster"
+# The docs' examples read the cluster "prod-eu": the release dry run plans them
+# against this stack (scripts/release/install-proof.sh).
+CLUSTER_NAME = "prod-eu"
 
 
 async def main():
