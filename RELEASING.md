@@ -23,7 +23,12 @@ release with a change the comparison calls breaking. The comparison sees the
 schema only: a change of behaviour, such as a stricter validation or another
 default, looks like a patch. The job summary of every run lists each change
 and whether it is breaking; read it, and the changes since the last release,
-before approving one.
+before approving one. When those changes hold a breaking change of behaviour
+the comparison cannot see, run the release with the workflow's `bump` input
+set to the level it calls for (`patch`, `minor` or `major`): it raises the
+computed version and never lowers it, and before 1.0 `major` raises the minor.
+A pushed tag cannot be raised, only matched exactly; delete it and release
+with the workflow instead.
 
 ## How a release flows
 

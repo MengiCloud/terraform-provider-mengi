@@ -21,8 +21,10 @@ name: Release
 # (the environment's secrets GPG_PRIVATE_KEY and PASSPHRASE), uploads them to
 # a draft GitHub release, checks them again, and publishes the release,
 # which the registry picks up. A pushed tag must be the version the changes
-# call for, so that a breaking change cannot ship as a patch. A tag this
-# workflow pushes starts no other run.
+# call for, so that a breaking change cannot ship as a patch; a release
+# dispatch can raise that version with the bump input (never lower it), for a
+# breaking change the schema comparison cannot see. A tag this workflow
+# pushes starts no other run.
 #
 # mengicloud is a private repository on git.mengi.cloud: the install proof
 # needs the repository secret MENGICLOUD_READ_TOKEN. A dry run without it,
@@ -42,6 +44,11 @@ on:
         description: Build and check everything, publish nothing
         type: boolean
         default: true
+      bump:
+        description: Raise the version the changes call for, never lower it (a reviewed breaking change the schema comparison cannot see)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
 
 permissions:
   contents: read
@@ -77,8 +84,11 @@ jobs:
       - id: next
         env:
           DRY_RUN: ${{ inputs.dry_run }}
+          RAISE: ${{ inputs.bump }}
         run: |
-          version=$(scripts/next-version.sh 2> changes.txt) || { cat changes.txt >&2; exit 1; }
+          args=()
+          if [ -n "$RAISE" ] && [ "$RAISE" != auto ]; then args+=(--raise "$RAISE"); fi
+          version=$(scripts/next-version.sh "${args[@]}" 2> changes.txt) || { cat changes.txt >&2; exit 1; }
           cat changes.txt
           if [ "$GITHUB_EVENT_NAME" = push ] || { [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$DRY_RUN" = false ]; }; then
             mode=release
@@ -244,6 +254,7 @@ jobs:
       - name: Check that no release came first
         env:
           GH_TOKEN: ${{ github.token }}
+          RAISE: ${{ inputs.bump }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           problem=$(scripts/release/check-last-release.sh 2>&1) || fail "$problem"
@@ -256,7 +267,9 @@ jobs:
           esac
           later=$(git tag --list 'v*' --no-merged HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tr '\n' ' ' || true)
           [ -z "$later" ] || fail "${later}released from a later commit: release main again."
-          now=$(scripts/next-version.sh 2> /dev/null) || fail "scripts/next-version.sh failed."
+          args=()
+          if [ -n "$RAISE" ] && [ "$RAISE" != auto ]; then args+=(--raise "$RAISE"); fi
+          now=$(scripts/next-version.sh "${args[@]}" 2> /dev/null) || fail "scripts/next-version.sh failed."
           [ "$now" = "$TAG" ] || fail "A release came first: the changes now call for $now, not $TAG. Release again."
       - name: Import the release signing key
         env:

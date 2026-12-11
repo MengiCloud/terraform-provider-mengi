@@ -101,6 +101,14 @@ func TestNextVersionScript(t *testing.T) {
 	if changes := next("v0.1.1"); !strings.Contains(changes, "patch change since v0.1.0") {
 		t.Errorf("changes %q; want a patch change", changes)
 	}
+	// A reviewer can raise the computed bump, never lower it. Before 1.0 the
+	// major counts as the minor, so --raise major is the way to raise there.
+	if got, stderr, err := run("scripts/next-version.sh", "--raise", "major"); err != nil || got != "v0.2.0" {
+		t.Errorf("next-version.sh --raise major = %q, %v; want v0.2.0\n%s", got, err, stderr)
+	}
+	if got, stderr, err := run("scripts/next-version.sh", "--raise", "patch"); err != nil || got != "v0.1.1" {
+		t.Errorf("next-version.sh --raise patch = %q, %v; want v0.1.1\n%s", got, err, stderr)
+	}
 
 	renameReplicas()
 	if _, stderr, err := run("scripts/next-version.sh"); err == nil ||
@@ -115,10 +123,16 @@ func TestNextVersionScript(t *testing.T) {
 	if !strings.Contains(changes, "breaking: resource mengi_deployment: replicas: removed") {
 		t.Errorf("changes %q; want replicas removed as breaking", changes)
 	}
+	if got, stderr, err := run("scripts/next-version.sh", "--raise", "patch"); err != nil || got != "v0.2.0" {
+		t.Errorf("next-version.sh --raise patch on a breaking change = %q, %v; want v0.2.0\n%s", got, err, stderr)
+	}
 
 	// The highest release counts, and from 1.0 a breaking change is major.
 	git("tag", "v1.4.0", "HEAD~1")
 	next("v2.0.0")
+	if got, stderr, err := run("scripts/next-version.sh", "--raise", "minor"); err != nil || got != "v2.0.0" {
+		t.Errorf("next-version.sh --raise minor on a major = %q, %v; want v2.0.0\n%s", got, err, stderr)
+	}
 	if last, stderr, err := run("scripts/next-version.sh", "--last"); err != nil || last != "v1.4.0" {
 		t.Errorf("next-version.sh --last = %q, %v; want v1.4.0\n%s", last, err, stderr)
 	}

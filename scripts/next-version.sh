@@ -4,6 +4,11 @@
 #
 #   scripts/next-version.sh
 #   scripts/next-version.sh --last    # only the last release's tag, if any
+#   scripts/next-version.sh --raise patch|minor|major
+#
+# --raise raises the computed bump to at least the given level and never lowers
+# it, so a reviewer who sees a breaking change the schema comparison cannot
+# see can release at the version it calls for.
 #
 # The last release is the highest vX.Y.Z tag on an ancestor of HEAD; a tag on
 # HEAD itself is the release being made or checked, not the last one.
@@ -15,6 +20,23 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+raise=
+last_only=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --raise) raise=${2:?--raise needs patch, minor or major}; shift 2 ;;
+    --last) last_only=1; shift ;;
+    *) echo "next-version.sh: unknown argument $1" >&2; exit 1 ;;
+  esac
+done
+# Runs the built nextversion with the --raise, if any, before the schemas.
+nextversion() {
+  if [ -n "$raise" ]; then
+    "$tmp/nextversion" -raise "$raise" "$@"
+  else
+    "$tmp/nextversion" "$@"
+  fi
+}
 # A shallow clone lacks the tags of earlier commits, and would release
 # v0.1.0 again.
 if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
@@ -23,7 +45,7 @@ if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
 fi
 tags=$(git tag --list 'v*' --merged HEAD --no-contains HEAD)
 last=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1 || true)
-if [ "${1:-}" = --last ]; then
+if [ -n "$last_only" ]; then
   echo "$last"
   exit
 fi
@@ -42,11 +64,11 @@ if ! cmp -s "$tmp/now.json" provider-schema.json; then
 fi
 
 if [ -z "$last" ]; then
-  "$tmp/nextversion"
+  nextversion
   exit
 fi
 if ! git show "$last:provider-schema.json" > "$tmp/last.json" 2> /dev/null; then
   echo "$last has no provider-schema.json to compare with" >&2
   exit 1
 fi
-"$tmp/nextversion" -last "$last" "$tmp/last.json" "$tmp/now.json"
+nextversion -last "$last" "$tmp/last.json" "$tmp/now.json"
