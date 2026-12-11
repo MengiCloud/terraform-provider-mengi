@@ -50,8 +50,8 @@ deleted. A failed release is finished by running it again: it reuses its tag
 and draft release; a release already published is never made again. Until
 it is finished, or its tag and its draft release deleted, no later commit
 can be released: the last release a version is computed from must be one
-users got. A release refuses to start while a draft of its version is left
-without its tag.
+users got. A release refuses to publish a draft that holds a file it did
+not build.
 
 ## What Rick does once
 

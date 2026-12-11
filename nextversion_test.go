@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,8 +131,9 @@ func TestNextVersionScript(t *testing.T) {
 case "$*" in
 */releases/tags/v0.1.0\ *) echo https://github.com/x/releases/v0.1.0 ;;
 */releases/tags/v0.0.9\ *) echo "gh: Bad credentials (HTTP 401)" >&2; exit 1 ;;
-*'tag_name == "v1.5.0"'*) echo https://github.com/x/releases/untagged-1 ;;
-*'tag_name == "'*) ;;
+*'tag_name == "v1.5.0"'*) echo 7 ;;
+*'tag_name == "v1.6.0"'*) echo 8; echo 9 ;;
+*/releases/7/assets\ *) cat "$FAKE_ASSETS" ;;
 *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
 `
@@ -148,20 +151,34 @@ esac
 		!strings.Contains(stderr, "v1.4.0, the last release tag before this commit, has no published release") {
 		t.Errorf("check-last-release.sh with v1.4.0 unpublished: %v\n%s; want it refused", err, stderr)
 	}
-	// A draft left by a release given up by deleting its tag is refused;
-	// a run again of a release, whose tag exists, reuses its own draft.
-	if _, stderr, err := run("scripts/release/check-draft.sh", "v1.5.0"); err == nil ||
-		!strings.Contains(stderr, "A draft release of v1.5.0 is left") {
-		t.Errorf("check-draft.sh v1.5.0 with a draft and no tag: %v\n%s; want it refused", err, stderr)
+	// The draft about to be published must hold exactly the files built.
+	dist := t.TempDir()
+	var assets strings.Builder
+	for _, f := range []string{"linux_amd64.zip", "SHA256SUMS", "SHA256SUMS.sig", "manifest.json"} {
+		f = "terraform-provider-mengi_1.5.0_" + f
+		content := []byte("content of " + f)
+		if err := os.WriteFile(filepath.Join(dist, f), content, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&assets, "%s sha256:%x\n", f, sha256.Sum256(content))
 	}
-	if _, stderr, err := run("scripts/release/check-draft.sh", "v1.6.0"); err != nil {
-		t.Errorf("check-draft.sh v1.6.0 without a draft: %v\n%s", err, stderr)
+	fakeAssets := filepath.Join(t.TempDir(), "assets")
+	t.Setenv("FAKE_ASSETS", fakeAssets)
+	checkAssets := func(tag, remote, wantErr string) {
+		t.Helper()
+		if err := os.WriteFile(fakeAssets, []byte(remote), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, stderr, err := run("scripts/release/check-release-assets.sh", tag, dist)
+		if wantErr == "" && err != nil || wantErr != "" && (err == nil || !strings.Contains(stderr, wantErr)) {
+			t.Errorf("check-release-assets.sh %s with %q: %v\n%s; want error %q", tag, remote, err, stderr, wantErr)
+		}
 	}
-	git("tag", "v1.5.0")
-	if _, stderr, err := run("scripts/release/check-draft.sh", "v1.5.0"); err != nil {
-		t.Errorf("check-draft.sh v1.5.0 with its tag: %v\n%s", err, stderr)
-	}
-	git("tag", "-d", "v1.5.0")
+	checkAssets("v1.5.0", assets.String(), "")
+	checkAssets("v1.5.0", assets.String()+"terraform-provider-mengi_1.5.0_plan9_amd64.zip sha256:00\n", "does not hold exactly")
+	checkAssets("v1.5.0", strings.Replace(assets.String(), "sha256:", "sha256:0", 1), "does not hold exactly")
+	checkAssets("v1.6.0", assets.String(), "releases, not one")
+
 	git("tag", "-d", "v1.4.0")
 	if out, stderr, err := run("scripts/release/check-last-release.sh"); err != nil || out != "v0.1.0 is published" {
 		t.Errorf("check-last-release.sh with v0.1.0 published = %q, %v\n%s", out, err, stderr)

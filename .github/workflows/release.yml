@@ -247,7 +247,6 @@ jobs:
         run: |
           fail() { echo "::error::$1"; exit 1; }
           problem=$(scripts/release/check-last-release.sh 2>&1) || fail "$problem"
-          problem=$(scripts/release/check-draft.sh "$TAG" 2>&1) || fail "$problem"
           rc=0
           scripts/release/published.sh "$TAG" || rc=$?
           case $rc in
@@ -301,6 +300,11 @@ jobs:
           GORELEASER_CURRENT_TAG: ${{ env.TAG }}
       - name: Check them as the registry needs them
         run: scripts/release/check-dist.sh dist "${TAG#v}" "$RUNNER_TEMP/signing-key.asc"
+      # A draft reused from an attempt given up may hold more.
+      - name: Check that the draft holds exactly these files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release/check-release-assets.sh "$TAG" dist
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
