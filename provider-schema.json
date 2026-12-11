@@ -473,6 +473,146 @@
         "output": "optional"
       }
     },
+    "resource mengi_cluster": {
+      "autoscaling_enabled": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional"
+      },
+      "cloud_credential_id": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "cloud_provider": {
+        "type": "string",
+        "input": "required",
+        "output": "optional",
+        "replaces": true
+      },
+      "component_bundle_version": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "dns_credential_id": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "egress_ip": {
+        "type": "string",
+        "output": "optional"
+      },
+      "endpoint": {
+        "type": "string",
+        "output": "optional",
+        "sensitive": true
+      },
+      "id": {
+        "type": "string",
+        "output": "optional"
+      },
+      "kubeconfig": {
+        "type": "string",
+        "output": "optional",
+        "sensitive": true
+      },
+      "kubernetes_minor": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "kubernetes_version": {
+        "type": "string",
+        "output": "optional"
+      },
+      "maintenance_hour_utc": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "maintenance_weekday": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "max_nodes": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "min_nodes": {
+        "type": "number",
+        "input": "optional",
+        "output": "optional"
+      },
+      "multi_region": {
+        "type": "bool",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "name": {
+        "type": "string",
+        "input": "required",
+        "output": "optional",
+        "replaces": true
+      },
+      "organization_id": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "region": {
+        "type": "string",
+        "input": "required",
+        "output": "optional",
+        "replaces": true
+      },
+      "region_locations": {
+        "type": "list(string)",
+        "input": "optional",
+        "output": "optional"
+      },
+      "server_type": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "status": {
+        "type": "string",
+        "output": "optional"
+      },
+      "tier": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional",
+        "replaces": true
+      },
+      "timeouts": {
+        "type": "block",
+        "input": "optional",
+        "output": "optional"
+      },
+      "timeouts.create": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "timeouts.delete": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "timeouts.update": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      }
+    },
     "resource mengi_database": {
       "backup_enabled": {
         "type": "bool",

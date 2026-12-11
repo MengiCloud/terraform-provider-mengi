@@ -161,6 +161,7 @@ func (p *mengiProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{
 		newSecretResource,
 		newDeploymentResource,
+		newClusterResource,
 		newDatabaseResource,
 	}
 }
