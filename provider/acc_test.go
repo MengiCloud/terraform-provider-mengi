@@ -19,8 +19,9 @@ import (
 
 // Acceptance tests (TF_ACC=1, `make testacc`) run against the local stack
 // scripts/acc-stack.sh brings up. Its fake worker drives every deployment
-// named tfacc-*: running after about 2 s, error when the name contains
-// -fail, and gone some seconds after a delete.
+// and database named tfacc-*: running after about 2 s, error when the name
+// contains -fail, and gone some seconds after a delete. A database whose
+// name contains -stuck stays updating after a change.
 
 var testAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServer, error){
 	"mengi": providerserver.NewProtocol6WithError(New("test")()),
@@ -70,12 +71,15 @@ func accSecretName() string {
 	return "TFACC_" + strings.ToUpper(acctest.RandString(8))
 }
 
-// testAccCheckDestroyed asks the API for every secret and deployment the
-// test's state held: each must be gone.
+// testAccCheckDestroyed asks the API for every secret, deployment and
+// database the test's state managed: each must be gone.
 func testAccCheckDestroyed(t *testing.T) func(*terraform.State) error {
 	return func(s *terraform.State) error {
 		api := accAPI(t)
 		for address, rs := range s.RootModule().Resources {
+			if strings.HasPrefix(address, "data.") {
+				continue // read, not managed: what it reads stays
+			}
 			var status int
 			switch rs.Type {
 			case "mengi_secret":
@@ -91,6 +95,13 @@ func testAccCheckDestroyed(t *testing.T) func(*terraform.State) error {
 				status = out.StatusCode()
 			case "mengi_deployment":
 				out, err := api.GetDeploymentApiV1DeploymentsDeploymentIdGetWithResponse(context.Background(),
+					uuid.MustParse(rs.Primary.ID))
+				if err != nil {
+					return err
+				}
+				status = out.StatusCode()
+			case "mengi_database":
+				out, err := api.GetDatabaseApiV1DatabasesDatabaseIdGetWithResponse(context.Background(),
 					uuid.MustParse(rs.Primary.ID))
 				if err != nil {
 					return err

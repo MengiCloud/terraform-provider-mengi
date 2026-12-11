@@ -53,7 +53,7 @@ func TestEveryAttributeIsDescribed(t *testing.T) {
 	}
 	// Named rather than counted, so that resources added alongside keep it
 	// passing.
-	for _, name := range []string{"mengi_secret", "mengi_deployment", "mengi_cluster"} {
+	for _, name := range []string{"mengi_secret", "mengi_deployment", "mengi_cluster", "mengi_database"} {
 		if resp.ResourceSchemas[name] == nil {
 			t.Fatalf("resource %s has no schema", name)
 		}

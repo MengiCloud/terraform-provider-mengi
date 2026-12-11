@@ -7,7 +7,11 @@ with the stack's service token, the way the worker does:
   deployment  pending|provisioning -> running   (a name containing "-fail" -> error;
               replicas 0 too: the API reports a deployment scaled to zero as running)
   deployment  deleting -> removed (GET answers 404)
-  database    pending|provisioning|updating -> running ; deleting -> removed
+  database    pending|provisioning -> running, with connection details   (a name containing
+              "-fail" -> error)
+  database    updating -> running   (a name containing "-stuck" stays updating, as when the
+              worker's job is lost)
+  database    deleting -> removed (GET answers 404)
   cluster     pending -> provisioning -> running, with a kubeconfig   (a name containing
               "-fail" -> error; "-stuck" stays pending)
   cluster     deleting -> removed
@@ -57,6 +61,8 @@ users:
 - name: admin
   user: {{}}
 """
+DATABASE_FAIL_MESSAGE = "fake worker: the database did not start"
+EXTERNAL_HOST = "203.0.113.10"  # TEST-NET-3: documentation only, never routed
 
 first_seen = {}
 
@@ -113,16 +119,38 @@ def drive_deployments():
             log("deployment", d["name"], "removed", call("DELETE", internal, None, True)[0])
 
 
+def database_running(d):
+    """What the worker reports when a database runs: where to connect, as it names it."""
+    if d["engine"] == "mysql":
+        name = f"pxc-{d['id'][:8]}"  # a database ID makes too long a cluster name
+        port, secret = 3306, f"{name}-secrets"
+        host = f"{name}-pxc.db-{d['id']}.svc.cluster.local"
+    else:
+        port, secret = 5432, f"db-{d['id']}-app"
+        host = f"db-{d['id']}-rw.db-{d['id']}.svc.cluster.local"
+    body = {"status": "running", "connection_host": host, "connection_port": port, "connection_secret_name": secret}
+    if d["external_access"]:
+        body["external_host"] = EXTERNAL_HOST
+    return body
+
+
 def drive_databases():
     for d in listed("/databases", "databases"):
         if not d["name"].startswith(PREFIX) or not due((d["id"], d["status"], d["updated_at"])):
             continue
         internal = f"{ROOT}/internal/databases/{d['id']}"
-        if d["status"] in ("pending", "provisioning", "updating"):
-            body = {"status": "running", "expected_status": d["status"]}
-            log("database", d["name"], d["status"], "-> running", call("PATCH", internal + "/status", body, True)[0])
-        elif d["status"] == "deleting":
+        status = d["status"]
+        if status in ("pending", "provisioning") and "-fail" in d["name"]:
+            body = {"status": "error", "error_message": DATABASE_FAIL_MESSAGE}
+        elif status in ("pending", "provisioning") or (status == "updating" and "-stuck" not in d["name"]):
+            body = database_running(d)
+        elif status == "deleting":
             log("database", d["name"], "removed", call("DELETE", internal, None, True)[0])
+            continue
+        else:
+            continue
+        body["expected_status"] = status
+        log("database", d["name"], status, "->", body["status"], call("PATCH", internal + "/status", body, True)[0])
 
 
 def changes_fail(c):
