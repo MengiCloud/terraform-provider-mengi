@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hashicorp/terraform-plugin-framework-timeouts/resource/timeouts"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/oapi-codegen/nullable"
 
@@ -29,6 +30,22 @@ type databaseModel struct {
 	ConnectionPort       types.Int64  `tfsdk:"connection_port"`
 	ConnectionSecretName types.String `tfsdk:"connection_secret_name"`
 	ExternalHost         types.String `tfsdk:"external_host"`
+	CredentialSecrets    types.Object `tfsdk:"credential_secrets"`
+}
+
+// credentialSecretsAttrTypes are the fields of credential_secrets: the name
+// of the secret holding each of the database's credentials, exactly as the
+// API names them. The names, never the values: a deployment references one
+// through an environment variable's secret_ref.
+var credentialSecretsAttrTypes = map[string]attr.Type{
+	"host":          types.StringType,
+	"port":          types.StringType,
+	"database":      types.StringType,
+	"user":          types.StringType,
+	"password":      types.StringType,
+	"url":           types.StringType,
+	"external_host": types.StringType,
+	"external_url":  types.StringType,
 }
 
 // databaseSettings are the settings an update changes in place. The others
@@ -126,6 +143,24 @@ func (m databaseResourceModel) createRequest() (client.DatabaseCreate, error) {
 	}, nil
 }
 
+// credentialSecretsFromAPI maps the API's secret names onto the model; a
+// response without them (an older API) leaves the object null.
+func credentialSecretsFromAPI(c *client.DatabaseCredentialSecrets) types.Object {
+	if c == nil {
+		return types.ObjectNull(credentialSecretsAttrTypes)
+	}
+	return types.ObjectValueMust(credentialSecretsAttrTypes, map[string]attr.Value{
+		"host":          types.StringValue(c.Host),
+		"port":          types.StringValue(c.Port),
+		"database":      types.StringValue(c.Database),
+		"user":          types.StringValue(c.User),
+		"password":      types.StringValue(c.Password),
+		"url":           types.StringValue(c.Url),
+		"external_host": types.StringValue(c.ExternalHost),
+		"external_url":  types.StringValue(c.ExternalUrl),
+	})
+}
+
 // databaseFromAPI is the database a response describes. Its external host
 // is shown only while external access is on: the API keeps the last one.
 func databaseFromAPI(d *client.DatabaseResponse) databaseModel {
@@ -135,14 +170,15 @@ func databaseFromAPI(d *client.DatabaseResponse) databaseModel {
 		externalHost = stringValue(d.ExternalHost)
 	}
 	return databaseModel{
-		ID:             types.StringValue(d.Id.String()),
-		Name:           types.StringValue(d.Name),
-		ClusterID:      types.StringValue(d.ClusterId.String()),
-		OrganizationID: uuidString(d.OrganizationId),
-		Engine:         types.StringValue(string(d.Engine)),
-		EngineVersion:  types.StringValue(d.EngineVersion),
-		Tier:           types.StringValue(string(d.Tier)),
-		DatabaseName:   types.StringValue(d.DatabaseName),
+		CredentialSecrets: credentialSecretsFromAPI(d.CredentialSecrets),
+		ID:                types.StringValue(d.Id.String()),
+		Name:              types.StringValue(d.Name),
+		ClusterID:         types.StringValue(d.ClusterId.String()),
+		OrganizationID:    uuidString(d.OrganizationId),
+		Engine:            types.StringValue(string(d.Engine)),
+		EngineVersion:     types.StringValue(d.EngineVersion),
+		Tier:              types.StringValue(string(d.Tier)),
+		DatabaseName:      types.StringValue(d.DatabaseName),
 		databaseSettings: databaseSettings{
 			StorageSizeGB:       types.Int64Value(int64(d.StorageSizeGb)),
 			CPURequest:          floatValue(d.CpuRequest),

@@ -105,10 +105,10 @@ func databaseResourceSchema(ctx context.Context) schema.Schema {
 			"`restore_from_database_id` replaces the database, which deletes its data: " +
 			"`lifecycle { prevent_destroy = true }` guards against that. A database whose last change failed " +
 			"(status `error`) gets the change again on the next apply, which retries it. Destroying a member of " +
-			"a replication group fails and deletes nothing: the platform would delete the whole group. The " +
-			"password is not " +
+			"a replication group fails and deletes nothing: the API refuses it (409), because a group goes only " +
+			"as a whole. The password is not " +
 			"part of it: it is in the Kubernetes secret `connection_secret_name` in the cluster, and among the " +
-			"organization's secrets for deployments to reference.",
+			"organization's secrets named in `credential_secrets` for deployments to reference.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:      true,
@@ -288,6 +288,46 @@ func databaseResourceSchema(ctx context.Context) schema.Schema {
 			"external_host": schema.StringAttribute{
 				Computed:    true,
 				Description: "Host name to connect to from outside the cluster, while `external_access` is on.",
+			},
+			"credential_secrets": schema.SingleNestedAttribute{
+				Computed: true,
+				Description: "Names of the secrets that hold the database's credentials, as the API names them. " +
+					"Reference one from a deployment's `environment_variables.secret_ref`, for example " +
+					"`credential_secrets.url` as `DATABASE_URL`. The names, never the values.",
+				Attributes: map[string]schema.Attribute{
+					"host": schema.StringAttribute{
+						Computed:    true,
+						Description: "Secret holding the host name inside the cluster.",
+					},
+					"port": schema.StringAttribute{
+						Computed:    true,
+						Description: "Secret holding the port.",
+					},
+					"database": schema.StringAttribute{
+						Computed:    true,
+						Description: "Secret holding the database name.",
+					},
+					"user": schema.StringAttribute{
+						Computed:    true,
+						Description: "Secret holding the user name.",
+					},
+					"password": schema.StringAttribute{
+						Computed:    true,
+						Description: "Secret holding the password.",
+					},
+					"url": schema.StringAttribute{
+						Computed:    true,
+						Description: "Secret holding the full connection URL, with user and password, for use inside the cluster.",
+					},
+					"external_host": schema.StringAttribute{
+						Computed:    true,
+						Description: "Secret holding the public host name, while `external_access` is on.",
+					},
+					"external_url": schema.StringAttribute{
+						Computed:    true,
+						Description: "Secret holding the public connection URL, while `external_access` is on.",
+					},
+				},
 			},
 			"timeouts": databaseTimeouts(ctx),
 		},
@@ -567,18 +607,18 @@ func (r *databaseResource) Delete(ctx context.Context, req resource.DeleteReques
 		return
 	case gone:
 		return
-	// The API deletes every member of a replication group with any one of
-	// them, so only a database it says is in none is deleted.
+	// The API refuses deleting a member of a replication group on its own
+	// (409), so only a database it says is in none is deleted here.
 	case !d.ReplicationGroupId.IsSpecified():
 		resp.Diagnostics.AddError("Cannot delete the database",
-			fmt.Sprintf("The API did not say whether the %s is a member of a replication group, whose members "+
-				"are deleted together. Nothing was deleted.", what))
+			fmt.Sprintf("The API did not say whether the %s is a member of a replication group, and a member "+
+				"can only go with its whole group. Nothing was deleted.", what))
 		return
 	case !d.ReplicationGroupId.IsNull():
 		resp.Diagnostics.AddError("Database is in a replication group",
-			fmt.Sprintf("The %s is a member of a replication group, and deleting it would delete every member "+
-				"of the group. Nothing was deleted. Delete the group in Mengi Cloud, or remove the database from "+
-				"the state to stop managing it.", what))
+			fmt.Sprintf("The %s is a member of a replication group, which the API deletes only as a whole "+
+				"(deleting the member alone answers 409). Nothing was deleted. Delete the group in Mengi Cloud, "+
+				"or remove the database from the state to stop managing it.", what))
 		return
 	}
 	if err := deleteDatabase(ctx, r.api, id, what, timeout); err != nil {

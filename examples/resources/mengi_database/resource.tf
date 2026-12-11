@@ -26,5 +26,6 @@ resource "mengi_deployment" "api" {
     { name = "DB_HOST", value = mengi_database.main.connection_host },
     { name = "DB_PORT", value = tostring(mengi_database.main.connection_port) },
     { name = "DB_NAME", value = mengi_database.main.database_name },
+    { name = "DATABASE_URL", secret_ref = mengi_database.main.credential_secrets.url },
   ]
 }

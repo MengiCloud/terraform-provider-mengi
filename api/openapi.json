@@ -3905,6 +3905,63 @@
     "title": "DatabaseCreate",
     "type": "object"
    },
+   "DatabaseCredentialSecrets": {
+    "description": "The secrets that hold a database's credentials, by name.\n\nReference one from a deployment's environment variable (`secret_ref`) to\ninject that credential. The secrets are filled in once the database is\nrunning; the external ones only while external access is on.",
+    "properties": {
+     "database": {
+      "description": "Holds the database name",
+      "title": "Database",
+      "type": "string"
+     },
+     "external_host": {
+      "description": "Holds the public host name, while external access is on",
+      "title": "External Host",
+      "type": "string"
+     },
+     "external_url": {
+      "description": "Holds the public connection URL, with user and password, while external access is on",
+      "title": "External Url",
+      "type": "string"
+     },
+     "host": {
+      "description": "Holds the host name inside the cluster",
+      "title": "Host",
+      "type": "string"
+     },
+     "password": {
+      "description": "Holds the password",
+      "title": "Password",
+      "type": "string"
+     },
+     "port": {
+      "description": "Holds the port",
+      "title": "Port",
+      "type": "string"
+     },
+     "url": {
+      "description": "Holds the connection URL, with user and password, for use inside the cluster",
+      "title": "Url",
+      "type": "string"
+     },
+     "user": {
+      "description": "Holds the user name",
+      "title": "User",
+      "type": "string"
+     }
+    },
+    "required": [
+     "host",
+     "port",
+     "database",
+     "user",
+     "password",
+     "url",
+     "external_host",
+     "external_url"
+    ],
+    "title": "DatabaseCredentialSecrets",
+    "type": "object"
+   },
    "DatabaseCredentialsResponse": {
     "properties": {
      "connection_string": {
@@ -4099,6 +4156,11 @@
       "format": "date-time",
       "title": "Created At",
       "type": "string"
+     },
+     "credential_secrets": {
+      "$ref": "#/components/schemas/DatabaseCredentialSecrets",
+      "description": "The secrets that hold this database's credentials; the API never returns a password",
+      "readOnly": true
      },
      "database_name": {
       "title": "Database Name",
@@ -4314,7 +4376,8 @@
      "database_name",
      "backup_enabled",
      "created_at",
-     "updated_at"
+     "updated_at",
+     "credential_secrets"
     ],
     "title": "DatabaseResponse",
     "type": "object"
@@ -16303,7 +16366,7 @@
   },
   "/api/v1/databases/{database_id}": {
    "delete": {
-    "description": "Delete a managed database instance. If it belongs to a replication group, all members are deleted.",
+    "description": "Delete a managed database instance.\n\nA database in a replication group goes only with its whole group, through\nDELETE /databases/replication-groups/{group_id}: deleting it here answers 409.",
     "operationId": "delete_database_api_v1_databases__database_id__delete",
     "parameters": [
      {

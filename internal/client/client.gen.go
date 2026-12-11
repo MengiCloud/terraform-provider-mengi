@@ -537,6 +537,37 @@ type DatabaseCreate struct {
 	Tier                  *DatabaseTier                         `json:"tier,omitempty"`
 }
 
+// DatabaseCredentialSecrets The secrets that hold a database's credentials, by name.
+//
+// Reference one from a deployment's environment variable (`secret_ref`) to
+// inject that credential. The secrets are filled in once the database is
+// running; the external ones only while external access is on.
+type DatabaseCredentialSecrets struct {
+	// Database Holds the database name
+	Database string `json:"database"`
+
+	// ExternalHost Holds the public host name, while external access is on
+	ExternalHost string `json:"external_host"`
+
+	// ExternalUrl Holds the public connection URL, with user and password, while external access is on
+	ExternalUrl string `json:"external_url"`
+
+	// Host Holds the host name inside the cluster
+	Host string `json:"host"`
+
+	// Password Holds the password
+	Password string `json:"password"`
+
+	// Port Holds the port
+	Port string `json:"port"`
+
+	// Url Holds the connection URL, with user and password, for use inside the cluster
+	Url string `json:"url"`
+
+	// User Holds the user name
+	User string `json:"user"`
+}
+
 // DatabaseEngine defines model for DatabaseEngine.
 type DatabaseEngine string
 
@@ -548,40 +579,43 @@ type DatabaseListResponse struct {
 
 // DatabaseResponse defines model for DatabaseResponse.
 type DatabaseResponse struct {
-	BackupEnabled        bool                                  `json:"backup_enabled"`
-	BackupRetentionDays  nullable.Nullable[int]                `json:"backup_retention_days,omitempty"`
-	BackupSchedule       nullable.Nullable[string]             `json:"backup_schedule,omitempty"`
-	ClusterId            openapi_types.UUID                    `json:"cluster_id"`
-	ConnectionHost       nullable.Nullable[string]             `json:"connection_host,omitempty"`
-	ConnectionPort       nullable.Nullable[int]                `json:"connection_port,omitempty"`
-	ConnectionSecretName nullable.Nullable[string]             `json:"connection_secret_name,omitempty"`
-	CpuRequest           nullable.Nullable[float64]            `json:"cpu_request,omitempty"`
-	CreatedAt            time.Time                             `json:"created_at"`
-	DatabaseName         string                                `json:"database_name"`
-	Engine               DatabaseEngine                        `json:"engine"`
-	EngineVersion        string                                `json:"engine_version"`
-	ErrorMessage         nullable.Nullable[string]             `json:"error_message,omitempty"`
-	Extensions           nullable.Nullable[[]string]           `json:"extensions,omitempty"`
-	ExternalAccess       *bool                                 `json:"external_access,omitempty"`
-	ExternalHost         nullable.Nullable[string]             `json:"external_host,omitempty"`
-	FeeExemptUntil       nullable.Nullable[time.Time]          `json:"fee_exempt_until,omitempty"`
-	Id                   openapi_types.UUID                    `json:"id"`
-	MaxConnections       nullable.Nullable[int]                `json:"max_connections,omitempty"`
-	MemoryRequestMb      nullable.Nullable[int]                `json:"memory_request_mb,omitempty"`
-	Name                 string                                `json:"name"`
-	OrganizationId       nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
-	Replicas             int                                   `json:"replicas"`
-	ReplicationGroupId   nullable.Nullable[openapi_types.UUID] `json:"replication_group_id,omitempty"`
-	ReplicationHost      nullable.Nullable[string]             `json:"replication_host,omitempty"`
-	ReplicationLagBytes  nullable.Nullable[int]                `json:"replication_lag_bytes,omitempty"`
-	ReplicationRole      nullable.Nullable[string]             `json:"replication_role,omitempty"`
-	ReplicationSourceId  nullable.Nullable[openapi_types.UUID] `json:"replication_source_id,omitempty"`
-	ReplicationStatus    nullable.Nullable[string]             `json:"replication_status,omitempty"`
-	Status               DatabaseStatus                        `json:"status"`
-	StorageSizeGb        int                                   `json:"storage_size_gb"`
-	Tier                 DatabaseTier                          `json:"tier"`
-	UpdatedAt            time.Time                             `json:"updated_at"`
-	UserId               openapi_types.UUID                    `json:"user_id"`
+	BackupEnabled        bool                       `json:"backup_enabled"`
+	BackupRetentionDays  nullable.Nullable[int]     `json:"backup_retention_days,omitempty"`
+	BackupSchedule       nullable.Nullable[string]  `json:"backup_schedule,omitempty"`
+	ClusterId            openapi_types.UUID         `json:"cluster_id"`
+	ConnectionHost       nullable.Nullable[string]  `json:"connection_host,omitempty"`
+	ConnectionPort       nullable.Nullable[int]     `json:"connection_port,omitempty"`
+	ConnectionSecretName nullable.Nullable[string]  `json:"connection_secret_name,omitempty"`
+	CpuRequest           nullable.Nullable[float64] `json:"cpu_request,omitempty"`
+	CreatedAt            time.Time                  `json:"created_at"`
+
+	// CredentialSecrets The secrets that hold this database's credentials; the API never returns a password
+	CredentialSecrets   *DatabaseCredentialSecrets            `json:"credential_secrets,omitempty"`
+	DatabaseName        string                                `json:"database_name"`
+	Engine              DatabaseEngine                        `json:"engine"`
+	EngineVersion       string                                `json:"engine_version"`
+	ErrorMessage        nullable.Nullable[string]             `json:"error_message,omitempty"`
+	Extensions          nullable.Nullable[[]string]           `json:"extensions,omitempty"`
+	ExternalAccess      *bool                                 `json:"external_access,omitempty"`
+	ExternalHost        nullable.Nullable[string]             `json:"external_host,omitempty"`
+	FeeExemptUntil      nullable.Nullable[time.Time]          `json:"fee_exempt_until,omitempty"`
+	Id                  openapi_types.UUID                    `json:"id"`
+	MaxConnections      nullable.Nullable[int]                `json:"max_connections,omitempty"`
+	MemoryRequestMb     nullable.Nullable[int]                `json:"memory_request_mb,omitempty"`
+	Name                string                                `json:"name"`
+	OrganizationId      nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
+	Replicas            int                                   `json:"replicas"`
+	ReplicationGroupId  nullable.Nullable[openapi_types.UUID] `json:"replication_group_id,omitempty"`
+	ReplicationHost     nullable.Nullable[string]             `json:"replication_host,omitempty"`
+	ReplicationLagBytes nullable.Nullable[int]                `json:"replication_lag_bytes,omitempty"`
+	ReplicationRole     nullable.Nullable[string]             `json:"replication_role,omitempty"`
+	ReplicationSourceId nullable.Nullable[openapi_types.UUID] `json:"replication_source_id,omitempty"`
+	ReplicationStatus   nullable.Nullable[string]             `json:"replication_status,omitempty"`
+	Status              DatabaseStatus                        `json:"status"`
+	StorageSizeGb       int                                   `json:"storage_size_gb"`
+	Tier                DatabaseTier                          `json:"tier"`
+	UpdatedAt           time.Time                             `json:"updated_at"`
+	UserId              openapi_types.UUID                    `json:"user_id"`
 }
 
 // DatabaseStatus defines model for DatabaseStatus.
@@ -1390,7 +1424,10 @@ type ClientInterface interface {
 
 	// DeleteDatabaseApiV1DatabasesDatabaseIdDelete Delete Database
 	//
-	// Delete a managed database instance. If it belongs to a replication group, all members are deleted.
+	// Delete a managed database instance.
+	//
+	// A database in a replication group goes only with its whole group, through
+	// DELETE /databases/replication-groups/{group_id}: deleting it here answers 409.
 	//
 	// Corresponds with DELETE /api/v1/databases/{database_id} (the `DeleteDatabaseApiV1DatabasesDatabaseIdDelete` operationId).
 	DeleteDatabaseApiV1DatabasesDatabaseIdDelete(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2005,7 +2042,10 @@ func (c *Client) CreateDatabaseApiV1DatabasesPost(ctx context.Context, body Crea
 
 // DeleteDatabaseApiV1DatabasesDatabaseIdDelete Delete Database
 //
-// Delete a managed database instance. If it belongs to a replication group, all members are deleted.
+// Delete a managed database instance.
+//
+// A database in a replication group goes only with its whole group, through
+// DELETE /databases/replication-groups/{group_id}: deleting it here answers 409.
 //
 // Corresponds with DELETE /api/v1/databases/{database_id} (the `DeleteDatabaseApiV1DatabasesDatabaseIdDelete` operationId).
 func (c *Client) DeleteDatabaseApiV1DatabasesDatabaseIdDelete(ctx context.Context, databaseId openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4045,7 +4085,10 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteDatabaseApiV1DatabasesDatabaseIdDeleteWithResponse Delete Database
 	//
-	// Delete a managed database instance. If it belongs to a replication group, all members are deleted.
+	// Delete a managed database instance.
+	//
+	// A database in a replication group goes only with its whole group, through
+	// DELETE /databases/replication-groups/{group_id}: deleting it here answers 409.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5888,7 +5931,10 @@ func (c *ClientWithResponses) CreateDatabaseApiV1DatabasesPostWithResponse(ctx c
 
 // DeleteDatabaseApiV1DatabasesDatabaseIdDeleteWithResponse Delete Database
 //
-// Delete a managed database instance. If it belongs to a replication group, all members are deleted.
+// Delete a managed database instance.
+//
+// A database in a replication group goes only with its whole group, through
+// DELETE /databases/replication-groups/{group_id}: deleting it here answers 409.
 //
 // Returns a wrapper object for the known response body format(s).
 //

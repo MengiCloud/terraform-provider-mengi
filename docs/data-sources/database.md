@@ -3,12 +3,12 @@
 page_title: "mengi_database Data Source - mengi"
 subcategory: ""
 description: |-
-  Reads a managed database by its ID, for example to connect a deployment to it. The credentials are not part of it.
+  Reads a managed database by its ID, for example to connect a deployment to it. The credentials are not part of it; credential_secrets names the secrets that hold them.
 ---
 
 # mengi_database (Data Source)
 
-Reads a managed database by its ID, for example to connect a deployment to it. The credentials are not part of it.
+Reads a managed database by its ID, for example to connect a deployment to it. The credentials are not part of it; `credential_secrets` names the secrets that hold them.
 
 ## Example Usage
 
@@ -26,6 +26,7 @@ resource "mengi_deployment" "api" {
     { name = "DB_HOST", value = data.mengi_database.main.connection_host },
     { name = "DB_PORT", value = tostring(data.mengi_database.main.connection_port) },
     { name = "DB_NAME", value = data.mengi_database.main.database_name },
+    { name = "DATABASE_URL", secret_ref = data.mengi_database.main.credential_secrets.url },
   ]
 }
 ```
@@ -47,6 +48,7 @@ resource "mengi_deployment" "api" {
 - `connection_port` (Number) Port to connect to.
 - `connection_secret_name` (String) Name of the Kubernetes secret in the cluster that holds the connection credentials.
 - `cpu_request` (Number) CPU reserved for each instance, in vCPUs, with at most 4 decimals. Defaults to 0.5.
+- `credential_secrets` (Attributes) Names of the secrets that hold the database's credentials, as the API names them. Reference one from a deployment's `environment_variables.secret_ref`, for example `credential_secrets.url` as `DATABASE_URL`. The names, never the values. (see [below for nested schema](#nestedatt--credential_secrets))
 - `database_name` (String) Name of the database inside the instance. For MySQL: letters, digits and underscores, not starting with a digit, at most 64 characters, and not a word MySQL reserves. Defaults to `app`.
 - `engine` (String) `postgresql` or `mysql`.
 - `engine_version` (String) Version of the database engine: a PostgreSQL version such as `17`, or MySQL `8.0` or `8.4`. Unset picks the platform's default version.
@@ -61,3 +63,17 @@ resource "mengi_deployment" "api" {
 - `status` (String) Status of the database, such as `running`, `updating` or `error`.
 - `storage_size_gb` (Number) Storage of each instance, in GB. It can grow but not shrink: the API refuses a smaller size. MySQL needs at least 10. Defaults to 10.
 - `tier` (String) `single` runs one instance; `ha` runs three with automatic failover; `replicated` is a member of a replication group.
+
+<a id="nestedatt--credential_secrets"></a>
+### Nested Schema for `credential_secrets`
+
+Read-Only:
+
+- `database` (String) Secret holding the database name.
+- `external_host` (String) Secret holding the public host name, while `external_access` is on.
+- `external_url` (String) Secret holding the public connection URL, while `external_access` is on.
+- `host` (String) Secret holding the host name inside the cluster.
+- `password` (String) Secret holding the password.
+- `port` (String) Secret holding the port.
+- `url` (String) Secret holding the full connection URL, with user and password, for use inside the cluster.
+- `user` (String) Secret holding the user name.
