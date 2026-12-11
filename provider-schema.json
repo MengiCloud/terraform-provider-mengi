@@ -95,6 +95,42 @@
         "type": "number",
         "output": "optional"
       },
+      "credential_secrets": {
+        "type": "object",
+        "output": "optional"
+      },
+      "credential_secrets.database": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.external_host": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.external_url": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.host": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.password": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.port": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.url": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.user": {
+        "type": "string",
+        "output": "optional"
+      },
       "database_name": {
         "type": "string",
         "output": "optional"
@@ -650,6 +686,42 @@
       "cpu_request": {
         "type": "number",
         "input": "optional",
+        "output": "optional"
+      },
+      "credential_secrets": {
+        "type": "object",
+        "output": "optional"
+      },
+      "credential_secrets.database": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.external_host": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.external_url": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.host": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.password": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.port": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.url": {
+        "type": "string",
+        "output": "optional"
+      },
+      "credential_secrets.user": {
+        "type": "string",
         "output": "optional"
       },
       "database_name": {

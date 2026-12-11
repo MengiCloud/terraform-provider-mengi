@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
@@ -109,9 +110,15 @@ func TestAccDatabase(t *testing.T) {
 					resource.TestCheckResourceAttr(databaseAddress, "connection_port", "5432"),
 					resource.TestCheckResourceAttrSet(databaseAddress, "connection_host"),
 					resource.TestCheckResourceAttrSet(databaseAddress, "connection_secret_name"),
+					resource.TestCheckResourceAttrSet(databaseAddress, "credential_secrets.host"),
+					resource.TestCheckResourceAttrSet(databaseAddress, "credential_secrets.port"),
+					resource.TestCheckResourceAttrSet(databaseAddress, "credential_secrets.url"),
+					resource.TestCheckResourceAttrSet(databaseAddress, "credential_secrets.password"),
 					resource.TestCheckNoResourceAttr(databaseAddress, "external_host"),
 					accDatabaseIs(t, func(d *client.DatabaseResponse) error {
 						switch {
+						case d.CredentialSecrets == nil || d.CredentialSecrets.Url == "":
+							return fmt.Errorf("credential_secrets = %+v; want the names the API returned", d.CredentialSecrets)
 						case d.EngineVersion != "17":
 							return fmt.Errorf("engine_version = %q; want 17", d.EngineVersion)
 						case !slices.Equal(d.Extensions.MustGet(), []string{"pg_stat_statements"}):
@@ -187,6 +194,49 @@ func TestAccDatabase(t *testing.T) {
 				),
 			},
 		},
+	})
+}
+
+// A deployment connects to the database through the secret name the API
+// returns: no naming rule in the configuration.
+func TestAccDeploymentConnectsToDatabaseViaSecretRef(t *testing.T) {
+	name := accDatabaseName("")
+	deployment := accDeploymentName("")
+	cluster := os.Getenv(envAccClusterID)
+	resource.ParallelTest(t, resource.TestCase{
+		PreCheck:                 func() { testAccPreCheck(t) },
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		CheckDestroy:             testAccCheckDestroyed(t),
+		Steps: []resource.TestStep{{
+			Config: fmt.Sprintf(`
+resource "mengi_database" "test" {
+  name       = %q
+  cluster_id = %q
+  engine     = "postgresql"
+}
+
+resource "mengi_deployment" "app" {
+  name         = %q
+  cluster_id   = %q
+  docker_image = "nginx:1.27"
+
+  environment_variables = [
+    { name = "DATABASE_URL", secret_ref = mengi_database.test.credential_secrets.url },
+  ]
+}`, name, cluster, deployment, cluster),
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttrSet(databaseAddress, "credential_secrets.url"),
+				resource.TestCheckResourceAttrPair("mengi_deployment.app", "environment_variables.0.secret_ref",
+					databaseAddress, "credential_secrets.url"),
+				accDeploymentIs(t, "mengi_deployment.app", func(d *client.DeploymentResponse) error {
+					envs := d.EnvironmentVariables.GetOrEmpty()
+					if len(envs) != 1 || envs[0].Name != "DATABASE_URL" || envs[0].SecretRef.GetOrEmpty() == "" {
+						return fmt.Errorf("environment_variables = %+v; want one DATABASE_URL from the database's url secret", envs)
+					}
+					return nil
+				}),
+			),
+		}},
 	})
 }
 
@@ -329,6 +379,12 @@ func newFakeDatabase(t *testing.T, status string) *fakeDatabase {
 		"backup_retention_days": 14, "connection_host": "db-rw.example", "connection_port": 5432,
 		"connection_secret_name": "db-app", "created_at": "2026-12-10T00:00:00Z", "updated_at": "2026-12-10T00:00:00Z",
 		"replication_group_id": nil,
+		"credential_secrets": map[string]any{
+			"host": "db_0b7e3f42_DB_SHOP_HOST", "port": "db_0b7e3f42_DB_SHOP_PORT",
+			"database": "db_0b7e3f42_DB_SHOP_DATABASE", "user": "db_0b7e3f42_DB_SHOP_USER",
+			"password": "db_0b7e3f42_DB_SHOP_PASSWORD", "url": "db_0b7e3f42_DB_SHOP_URL",
+			"external_host": "db_0b7e3f42_DB_SHOP_EXTERNAL_HOST", "external_url": "db_0b7e3f42_DB_SHOP_EXTERNAL_URL",
+		},
 	}}
 }
 
@@ -497,6 +553,51 @@ func TestDatabaseInReplicationGroupIsNotDeleted(t *testing.T) {
 				t.Errorf("requests %v; want no delete", api.all())
 			}
 		})
+	}
+}
+
+// The credential secret names are whatever the API returned: the provider
+// maps them onto the model, it does not reconstruct a naming rule. The names
+// here deliberately follow no rule.
+func TestDatabaseCredentialSecretNamesComeFromTheAPI(t *testing.T) {
+	raw := `{
+		"id": "` + testDatabaseID + `",
+		"credential_secrets": {
+			"host": "api-says-host", "port": "api-says-port", "database": "api-says-database",
+			"user": "api-says-user", "password": "api-says-password", "url": "api-says-url",
+			"external_host": "api-says-external-host", "external_url": "api-says-external-url"
+		}
+	}`
+	var d client.DatabaseResponse
+	if err := json.Unmarshal([]byte(raw), &d); err != nil {
+		t.Fatal(err)
+	}
+	m := databaseFromAPI(&d)
+	attrs := m.CredentialSecrets.Attributes()
+	if len(attrs) != len(credentialSecretsAttrTypes) {
+		t.Fatalf("credential_secrets has %d attributes; want %d", len(attrs), len(credentialSecretsAttrTypes))
+	}
+	for field, want := range map[string]string{
+		"host": "api-says-host", "port": "api-says-port", "database": "api-says-database",
+		"user": "api-says-user", "password": "api-says-password", "url": "api-says-url",
+		"external_host": "api-says-external-host", "external_url": "api-says-external-url",
+	} {
+		got, ok := attrs[field].(types.String)
+		if !ok || got.ValueString() != want {
+			t.Errorf("credential_secrets.%s = %v; want %q", field, attrs[field], want)
+		}
+	}
+}
+
+// A response without credential_secrets (an older API) leaves the object
+// null instead of failing.
+func TestDatabaseWithoutCredentialSecretsStaysNull(t *testing.T) {
+	var d client.DatabaseResponse
+	if err := json.Unmarshal([]byte(`{"id": "`+testDatabaseID+`"}`), &d); err != nil {
+		t.Fatal(err)
+	}
+	if m := databaseFromAPI(&d); !m.CredentialSecrets.IsNull() {
+		t.Errorf("credential_secrets = %v; want null", m.CredentialSecrets)
 	}
 }
 

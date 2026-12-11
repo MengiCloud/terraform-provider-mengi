@@ -343,7 +343,7 @@ func testAccCheckClustersDestroyed(t *testing.T) func(*terraform.State) error {
 // for none.
 func accClusterNamed(t *testing.T, name string) *client.ClusterResponse {
 	t.Helper()
-	out, err := accAPI(t).ListClustersApiV1ClustersGetWithResponse(context.Background())
+	out, err := accAPI(t).ListClustersApiV1ClustersGetWithResponse(context.Background(), nil)
 	if err == nil && out.JSON200 == nil {
 		err = apiError("list clusters", out.StatusCode(), out.Body)
 	}

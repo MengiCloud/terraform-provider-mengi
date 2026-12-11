@@ -47,7 +47,7 @@ func (d *databaseDataSource) Schema(ctx context.Context, _ datasource.SchemaRequ
 	}
 	resp.Schema = dsschema.Schema{
 		Description: "Reads a managed database by its ID, for example to connect a deployment to it. The " +
-			"credentials are not part of it.",
+			"credentials are not part of it; `credential_secrets` names the secrets that hold them.",
 		Attributes: dsAttrs,
 	}
 }

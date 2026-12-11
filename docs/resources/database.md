@@ -3,12 +3,12 @@
 page_title: "mengi_database Resource - mengi"
 subcategory: ""
 description: |-
-  A managed PostgreSQL or MySQL database on a Mengi Cloud cluster. Create and update wait until the database runs. A create that fails deletes what it created and reports the reason. Changing name, cluster_id, engine, engine_version, tier, database_name or restore_from_database_id replaces the database, which deletes its data: lifecycle { prevent_destroy = true } guards against that. A database whose last change failed (status error) gets the change again on the next apply, which retries it. Destroying a member of a replication group fails and deletes nothing: the platform would delete the whole group. The password is not part of it: it is in the Kubernetes secret connection_secret_name in the cluster, and among the organization's secrets for deployments to reference.
+  A managed PostgreSQL or MySQL database on a Mengi Cloud cluster. Create and update wait until the database runs. A create that fails deletes what it created and reports the reason. Changing name, cluster_id, engine, engine_version, tier, database_name or restore_from_database_id replaces the database, which deletes its data: lifecycle { prevent_destroy = true } guards against that. A database whose last change failed (status error) gets the change again on the next apply, which retries it. Destroying a member of a replication group fails and deletes nothing: the API refuses it (409), because a group goes only as a whole. The password is not part of it: it is in the Kubernetes secret connection_secret_name in the cluster, and among the organization's secrets named in credential_secrets for deployments to reference.
 ---
 
 # mengi_database (Resource)
 
-A managed PostgreSQL or MySQL database on a Mengi Cloud cluster. Create and update wait until the database runs. A create that fails deletes what it created and reports the reason. Changing `name`, `cluster_id`, `engine`, `engine_version`, `tier`, `database_name` or `restore_from_database_id` replaces the database, which deletes its data: `lifecycle { prevent_destroy = true }` guards against that. A database whose last change failed (status `error`) gets the change again on the next apply, which retries it. Destroying a member of a replication group fails and deletes nothing: the platform would delete the whole group. The password is not part of it: it is in the Kubernetes secret `connection_secret_name` in the cluster, and among the organization's secrets for deployments to reference.
+A managed PostgreSQL or MySQL database on a Mengi Cloud cluster. Create and update wait until the database runs. A create that fails deletes what it created and reports the reason. Changing `name`, `cluster_id`, `engine`, `engine_version`, `tier`, `database_name` or `restore_from_database_id` replaces the database, which deletes its data: `lifecycle { prevent_destroy = true }` guards against that. A database whose last change failed (status `error`) gets the change again on the next apply, which retries it. Destroying a member of a replication group fails and deletes nothing: the API refuses it (409), because a group goes only as a whole. The password is not part of it: it is in the Kubernetes secret `connection_secret_name` in the cluster, and among the organization's secrets named in `credential_secrets` for deployments to reference.
 
 ## Example Usage
 
@@ -41,6 +41,7 @@ resource "mengi_deployment" "api" {
     { name = "DB_HOST", value = mengi_database.main.connection_host },
     { name = "DB_PORT", value = tostring(mengi_database.main.connection_port) },
     { name = "DB_NAME", value = mengi_database.main.database_name },
+    { name = "DATABASE_URL", secret_ref = mengi_database.main.credential_secrets.url },
   ]
 }
 ```
@@ -76,6 +77,7 @@ resource "mengi_deployment" "api" {
 - `connection_host` (String) Host name deployments in the cluster connect to.
 - `connection_port` (Number) Port to connect to.
 - `connection_secret_name` (String) Name of the Kubernetes secret in the cluster that holds the connection credentials.
+- `credential_secrets` (Attributes) Names of the secrets that hold the database's credentials, as the API names them. Reference one from a deployment's `environment_variables.secret_ref`, for example `credential_secrets.url` as `DATABASE_URL`. The names, never the values. (see [below for nested schema](#nestedatt--credential_secrets))
 - `external_host` (String) Host name to connect to from outside the cluster, while `external_access` is on.
 - `id` (String) ID of the database, which is also the import ID.
 - `organization_id` (String) ID of the organization that owns the database: the one that owns its cluster.
@@ -90,6 +92,21 @@ Optional:
 - `create` (String) How long a create waits for the database to run, such as `45m`. Defaults to `30m`.
 - `delete` (String) How long a delete waits for the database to be gone. Defaults to `20m`. A destroy reads it from the state, so a new value needs an apply first.
 - `update` (String) How long an update waits for the database to run again. Defaults to `30m`.
+
+
+<a id="nestedatt--credential_secrets"></a>
+### Nested Schema for `credential_secrets`
+
+Read-Only:
+
+- `database` (String) Secret holding the database name.
+- `external_host` (String) Secret holding the public host name, while `external_access` is on.
+- `external_url` (String) Secret holding the public connection URL, while `external_access` is on.
+- `host` (String) Secret holding the host name inside the cluster.
+- `password` (String) Secret holding the password.
+- `port` (String) Secret holding the port.
+- `url` (String) Secret holding the full connection URL, with user and password, for use inside the cluster.
+- `user` (String) Secret holding the user name.
 
 ## Import
 
