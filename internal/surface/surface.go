@@ -120,12 +120,35 @@ func (c Change) String() string {
 	return kind + ": " + where + ": " + c.What
 }
 
+// legacyWriteOnly marks fields a Terraform surface generated before write_only
+// was recorded left unreadable as write-only, so comparing such a surface with
+// one that records the flag is not a breaking change. Only Terraform: a Pulumi
+// input-only property is not write-only, and gaining an output for it is fine.
+func legacyWriteOnly(s Surface) Surface {
+	if s.Kind != "terraform" {
+		return s
+	}
+	objects := make(map[string]map[string]Field, len(s.Objects))
+	for name, fields := range s.Objects {
+		copied := make(map[string]Field, len(fields))
+		for path, f := range fields {
+			if f.Output == None {
+				f.WriteOnly = true
+			}
+			copied[path] = f
+		}
+		objects[name] = copied
+	}
+	return Surface{Kind: s.Kind, Objects: objects}
+}
+
 // Diff lists every difference from old to new that a user can notice,
 // ignoring descriptions.
 func Diff(old, new Surface) ([]Change, error) {
 	if old.Kind != new.Kind {
 		return nil, fmt.Errorf("cannot compare a %s surface with a %s one", old.Kind, new.Kind)
 	}
+	old, new = legacyWriteOnly(old), legacyWriteOnly(new)
 	var changes []Change
 	for _, obj := range union(old.Objects, new.Objects) {
 		o, inOld := old.Objects[obj]
@@ -202,15 +225,10 @@ func compare(o, n Field) []difference {
 		// differently from one that is always set.
 		d = append(d, difference{fmt.Sprintf("output changes from %q to %q", o.Output, n.Output), true})
 	}
-	// A field the old surface left unreadable counts as write-only even
-	// without the recorded flag: surfaces generated before write_only was
-	// recorded mark a write-only attribute only by its absent output.
-	oWO := o.WriteOnly || o.Output == None
-	nWO := n.WriteOnly || n.Output == None
-	if oWO != nWO {
+	if o.WriteOnly != n.WriteOnly {
 		// Losing write-only makes a value that Terraform kept out of plans
 		// and state readable, secrets included.
-		d = append(d, difference{fmt.Sprintf("write-only changes from %t to %t", oWO, nWO), true})
+		d = append(d, difference{fmt.Sprintf("write-only changes from %t to %t", o.WriteOnly, n.WriteOnly), true})
 	}
 	if o.Sensitive != n.Sensitive {
 		// Terraform refuses an output that shows a sensitive value unless

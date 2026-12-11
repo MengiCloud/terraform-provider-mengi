@@ -121,6 +121,15 @@ jobs:
             echo "waiting for required checks: $done/$required completed"
             sleep 30
           done
+          # The wait above can span minutes; retargeting or a new push is not
+          # one of this workflow's events, so bind the decision to the head and
+          # base as they are now, not as they were before the wait.
+          head_now=$(gh pr view "$PR" --json headRefOid -q .headRefOid)
+          base_now=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
+          if [ "$head_now" != "$HEAD" ] || [ "$base_now" != "main" ]; then
+            echo "head is now $head_now and base $base_now; a later event decides it"
+            exit 0
+          fi
           green=$(jq 'all(.[]; .bucket == "pass" or .bucket == "skipping")' <<< "$checks")
           echo "verdict=$VERDICT completed=$done/$required all-green=$green"
           if [ "$VERDICT" = additive ] && [ "$required" -gt 0 ] && [ "$done" -ge "$required" ] && [ "$green" = true ]; then

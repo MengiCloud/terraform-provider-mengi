@@ -64,6 +64,22 @@ func TestLegacyWriteOnlyFlagIsNotBreaking(t *testing.T) {
 	if Additive(changes) {
 		t.Errorf("losing write-only is additive: %q", changes)
 	}
+
+	// The legacy inference is Terraform-only: a Pulumi input-only property
+	// gaining an output is not write-only loss.
+	pOld := Surface{Kind: "pulumi", Objects: map[string]map[string]Field{
+		"function mengi:thing:query": {"query": {Type: "string", Input: Required}},
+	}}
+	pNew := Surface{Kind: "pulumi", Objects: map[string]map[string]Field{
+		"function mengi:thing:query": {"query": {Type: "string", Input: Required, Output: Optional}},
+	}}
+	changes, err = Diff(pOld, pNew)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !Additive(changes) {
+		t.Errorf("a Pulumi input gaining an output is breaking: %q", changes)
+	}
 }
 
 // TestDiffAdditive runs each fixture through Diff, so a change of the What
