@@ -21,8 +21,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# The top level sets the ceiling: the decide job needs contents: write (to
+# enable auto-merge) and administration: read (to read the required checks).
 permissions:
-  contents: read
+  contents: write
+  administration: read
 
 concurrency:
   group: regen-${{ github.event.pull_request.number || github.ref }}
@@ -36,6 +39,8 @@ jobs:
   classify:
     if: ${{ (github.event_name == 'pull_request' && startsWith(github.head_ref, 'regen/') && !github.event.pull_request.draft) || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 15
     outputs:
       verdict: ${{ steps.classify.outputs.verdict }}
@@ -122,12 +127,12 @@ jobs:
   open-pulumi-pr:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    outputs:
-      sha: ${{ steps.merged.outputs.sha }}
     permissions:
       contents: read
       pull-requests: read
+    timeout-minutes: 45
+    outputs:
+      sha: ${{ steps.merged.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
