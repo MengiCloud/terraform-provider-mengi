@@ -27,4 +27,8 @@ output-options:
     - get_cluster_api_v1_clusters__cluster_id__get
     - list_organizations_api_v1_organizations_get
     - get_organization_api_v1_organizations__slug__get
+    - create_database_api_v1_databases_post
+    - list_databases_api_v1_databases_get
     - get_database_api_v1_databases__database_id__get
+    - update_database_api_v1_databases__database_id__patch
+    - delete_database_api_v1_databases__database_id__delete

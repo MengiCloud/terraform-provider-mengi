@@ -39,25 +39,25 @@ resource "mengi_deployment" "api" {
 
 ### Read-Only
 
-- `backup_enabled` (Boolean) Whether scheduled backups run.
-- `backup_retention_days` (Number) Days a backup is kept.
-- `backup_schedule` (String) When backups run.
+- `backup_enabled` (Boolean) Whether scheduled backups run. Defaults to true.
+- `backup_retention_days` (Number) Days a backup is kept. Defaults to 14.
+- `backup_schedule` (String) When backups run, as a cron schedule of five fields. Defaults to `0 2 * * *`: daily at 02:00.
 - `cluster_id` (String) ID of the cluster the database runs on.
 - `connection_host` (String) Host name deployments in the cluster connect to.
-- `connection_port` (Number) Port deployments in the cluster connect to.
+- `connection_port` (Number) Port to connect to.
 - `connection_secret_name` (String) Name of the Kubernetes secret in the cluster that holds the connection credentials.
-- `cpu_request` (Number) CPU reserved for each instance, in vCPUs.
-- `database_name` (String) Name of the database inside the instance.
+- `cpu_request` (Number) CPU reserved for each instance, in vCPUs, with at most 4 decimals. Defaults to 0.5.
+- `database_name` (String) Name of the database inside the instance. For MySQL: letters, digits and underscores, not starting with a digit, at most 64 characters, and not a word MySQL reserves. Defaults to `app`.
 - `engine` (String) `postgresql` or `mysql`.
-- `engine_version` (String) Version of the database engine.
-- `extensions` (List of String) Database extensions that are installed.
-- `external_access` (Boolean) Whether the database is reachable from outside the cluster.
-- `external_host` (String) Host name to connect to from outside the cluster, when `external_access` is on.
-- `max_connections` (Number) Most client connections the database accepts.
-- `memory_request_mb` (Number) Memory reserved for each instance, in MB.
-- `name` (String) Name of the database instance.
-- `organization_id` (String) ID of the organization that owns the database.
-- `replicas` (Number) Number of instances.
-- `status` (String) Status of the database, such as `running` or `provisioning`.
-- `storage_size_gb` (Number) Storage size, in GB.
-- `tier` (String) `single`, `replicated` or `ha`.
+- `engine_version` (String) Version of the database engine: a PostgreSQL version such as `17`, or MySQL `8.0` or `8.4`. Unset picks the platform's default version.
+- `extensions` (List of String) PostgreSQL extensions to load when the server starts, such as `pg_stat_statements`. MySQL ignores them.
+- `external_access` (Boolean) Whether the database is reachable from outside the cluster, at `external_host`. Defaults to false.
+- `external_host` (String) Host name to connect to from outside the cluster, while `external_access` is on.
+- `max_connections` (Number) Most client connections the database accepts. Defaults to 100.
+- `memory_request_mb` (Number) Memory reserved for each instance, in MB. Defaults to 512.
+- `name` (String) Name of the database instance, unique within its organization.
+- `organization_id` (String) ID of the organization that owns the database: the one that owns its cluster.
+- `replicas` (Number) Number of instances: 1 for `single`, 3 for `ha`.
+- `status` (String) Status of the database, such as `running`, `updating` or `error`.
+- `storage_size_gb` (Number) Storage of each instance, in GB. It can grow but not shrink: the API refuses a smaller size. MySQL needs at least 10. Defaults to 10.
+- `tier` (String) `single` runs one instance; `ha` runs three with automatic failover; `replicated` is a member of a replication group.

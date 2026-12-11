@@ -51,8 +51,8 @@ func TestEveryAttributeIsDescribed(t *testing.T) {
 	for name, s := range resp.DataSourceSchemas {
 		schemas["data source "+name] = s
 	}
-	if len(resp.ResourceSchemas) != 2 || len(resp.DataSourceSchemas) != 4 {
-		t.Fatalf("got %d resources and %d data sources; want 2 and 4", len(resp.ResourceSchemas), len(resp.DataSourceSchemas))
+	if len(resp.ResourceSchemas) != 3 || len(resp.DataSourceSchemas) != 4 {
+		t.Fatalf("got %d resources and %d data sources; want 3 and 4", len(resp.ResourceSchemas), len(resp.DataSourceSchemas))
 	}
 	for name, s := range schemas {
 		if strings.TrimSpace(s.Block.Description) == "" {
