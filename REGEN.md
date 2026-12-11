@@ -36,12 +36,18 @@ The rule needs three settings on this repository; the workflow cannot set
 them itself:
 
 1. **Allow auto-merge**: Settings, General, Pull Requests, "Allow
-   auto-merge". Without it `gh pr merge --auto` fails and nothing merges by
-   itself.
+   auto-merge". Without it the armed auto-merge path fails. (A pull request
+   that is already mergeable when the decide job runs is squash-merged at once
+   through `mergePullRequest` with `expectedHeadOid` bound to the classified
+   commit; the setting does not gate that path, the head binding does.)
 2. **Branch protection on `main`** naming the required status checks, at
-   least the `check` job of `.github/workflows/ci.yml`. The workflow reads
-   the required contexts through the API and merges only when all of them
-   completed green; with none configured it always labels `needs-review`.
+   least the `check` job of `.github/workflows/ci.yml`, plus **"Require
+   branches to be up to date before merging"**. The workflow reads the
+   required contexts through the API and merges only when all of them
+   completed green; with none configured it always labels `needs-review`. The
+   up-to-date requirement makes GitHub reject a merge whose base moved after
+   the classification, closing the window between the base check and the
+   merge call.
 3. **Secrets** (Settings, Secrets and variables, Actions):
    - `MENGICLOUD_READ_TOKEN`: a git.mengi.cloud token that can read
      `mengi-cloud/mengicloud` (already needed by ci.yml's acceptance job);

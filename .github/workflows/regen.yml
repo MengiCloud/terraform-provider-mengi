@@ -92,9 +92,20 @@ jobs:
           VERDICT: ${{ needs.classify.outputs.verdict }}
         run: |
           set -euo pipefail
+          # Never leave an armed auto-merge or an unlabeled non-additive head behind.
+          stand_down() {
+            gh pr merge "$PR" --disable-auto 2>/dev/null || true
+            if [ "$VERDICT" != additive ]; then
+              gh label create needs-review \
+                --description "A regen pull request whose schema diff is not additive or whose required checks did not pass" \
+                2>/dev/null || true
+              gh pr edit "$PR" --add-label needs-review 2>/dev/null || true
+            fi
+          }
           head_now=$(gh pr view "$PR" --json headRefOid -q .headRefOid)
           if [ "$head_now" != "$HEAD" ]; then
             echo "head moved to $head_now since classification; a synchronize run decides it"
+            stand_down
             exit 0
           fi
           # Retargeting a pull request is not one of this workflow's events, so
@@ -102,6 +113,7 @@ jobs:
           base_now=$(gh pr view "$PR" --json baseRefName -q .baseRefName)
           if [ "$base_now" != "main" ]; then
             echo "base is now $base_now, not main; not deciding"
+            stand_down
             exit 0
           fi
           # The REST protection endpoint needs admin, which the GITHUB_TOKEN
@@ -133,6 +145,7 @@ jobs:
           base_oid=${base_now##*	}
           if [ "$head_now" != "$HEAD" ] || [ "$base_name" != "main" ] || [ "$base_oid" != "$BASE" ]; then
             echo "head is now $head_now, base $base_name@$base_oid (classified against $BASE); a later event decides it"
+            stand_down
             exit 0
           fi
           green=$(jq 'all(.[]; .bucket == "pass" or .bucket == "skipping")' <<< "$checks")
