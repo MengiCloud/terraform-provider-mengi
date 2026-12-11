@@ -175,6 +175,16 @@ func TestDiffPulumi(t *testing.T) {
 		{"nested type's property changes type", func(s map[string]any) {
 			at(s, "types", envType, "properties", "value")["type"] = "integer"
 		}, Major, "breaking: resource " + deployment + ": environmentVariables.value: type changes from string to integer"},
+		{"nested type renamed", func(s map[string]any) {
+			const renamed = "mengi:index/DeploymentEnv:DeploymentEnv"
+			types := at(s, "types")
+			types[renamed] = types[envType]
+			delete(types, envType)
+			for _, k := range []string{"inputProperties", "properties"} {
+				at(resource(s), k, "environmentVariables", "items")["$ref"] = "#/types/" + renamed
+			}
+		}, Major, "breaking: resource " + deployment + ": environmentVariables: type changes from array(object " +
+			envType + ") to array(object mengi:index/DeploymentEnv:DeploymentEnv)"},
 		{"nested type gains a required property", func(s map[string]any) {
 			t := at(s, "types", envType)
 			at(t, "properties")["scope"] = map[string]any{"type": "string"}

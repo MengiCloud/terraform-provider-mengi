@@ -240,7 +240,8 @@ func (l *pulumiLoader) baseTypeOf(p pulumiProperty) (string, string, error) {
 			slices.Sort(values)
 			return "enum " + t.Type + "(" + strings.Join(values, ", ") + ")", "", nil
 		}
-		return "object", token, nil
+		// The SDKs name a class after the token.
+		return "object " + token, token, nil
 	case p.Ref != "":
 		return p.Ref, "", nil
 	case p.Type == "array" && p.Items != nil:
