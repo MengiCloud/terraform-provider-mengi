@@ -3,6 +3,7 @@ package surface
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -224,15 +225,16 @@ func TestDiffPulumi(t *testing.T) {
 // Shapes of a Pulumi schema that the fixture, bridged from Terraform, does
 // not have.
 func TestDiffPulumiShapes(t *testing.T) {
-	type shape struct{ output, size, enum string }
+	type shape struct{ output, size, enum, mode string }
 	schema := func(s shape) Surface {
 		t.Helper()
 		raw := fmt.Sprintf(`{"name": "x",
 			"resources": {"x:index:R": {
-				"inputProperties": {"mode": {"$ref": "#/types/x:index:Mode"}, "size": %[1]s},
+				"inputProperties": {"mode": {"$ref": "#/types/%[4]s"}, "size": %[1]s},
 				"properties": {"size": %[1]s}}},
 			"functions": {"x:index:f": {"outputs": %[2]s}},
-			"types": {"x:index:Mode": {"type": "string", "enum": %[3]s}}}`, s.size, s.output, s.enum)
+			"types": {"%[5]s": {"type": "string", "enum": %[3]s}}}`,
+			s.size, s.output, s.enum, url.PathEscape(s.mode), s.mode)
 		surface, err := FromPulumi([]byte(raw))
 		if err != nil {
 			t.Fatal(err)
@@ -243,6 +245,8 @@ func TestDiffPulumiShapes(t *testing.T) {
 		output: `{"type": "string"}`,
 		size:   `{"type": "integer"}`,
 		enum:   `[{"name": "Fast", "value": "fast", "description": "Fast."}]`,
+		// Escaped in the reference, as Pulumi writes it.
+		mode: "x:index/mode:Mode",
 	}
 	for _, tc := range []struct {
 		name string
@@ -255,7 +259,12 @@ func TestDiffPulumiShapes(t *testing.T) {
 		}, ""},
 		{"enum value renamed", func(s *shape) {
 			s.enum = `[{"name": "Quick", "value": "fast"}]`
-		}, `breaking: resource x:index:R: mode: type changes from enum string(Fast="fast") to enum string(Quick="fast")`},
+		}, `breaking: resource x:index:R: mode: type changes from enum x:index/mode:Mode string(Fast="fast") ` +
+			`to enum x:index/mode:Mode string(Quick="fast")`},
+		{"enum renamed", func(s *shape) {
+			s.mode = "x:index/speed:Speed"
+		}, `breaking: resource x:index:R: mode: type changes from enum x:index/mode:Mode string(Fast="fast") ` +
+			`to enum x:index/speed:Speed string(Fast="fast")`},
 		{"function returns another type", func(s *shape) {
 			s.output = `{"type": "integer"}`
 		}, "breaking: function x:index:f: return: type changes from string to integer"},

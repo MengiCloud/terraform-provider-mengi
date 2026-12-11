@@ -3,6 +3,7 @@ package surface
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 )
@@ -224,7 +225,11 @@ func (l *pulumiLoader) baseTypeOf(p pulumiProperty) (string, string, error) {
 		}
 		return strings.TrimSpace(p.Type + " oneOf(" + strings.Join(alternatives, " | ") + ")"), "", nil
 	case p.Ref != "" && strings.HasPrefix(p.Ref, typeRef):
-		token := strings.TrimPrefix(p.Ref, typeRef)
+		// Pulumi escapes the token in a reference, not in its key.
+		token, err := url.PathUnescape(strings.TrimPrefix(p.Ref, typeRef))
+		if err != nil {
+			return "", "", fmt.Errorf("reference %s: %w", p.Ref, err)
+		}
 		t, ok := l.types[token]
 		switch {
 		case !ok:
@@ -238,7 +243,8 @@ func (l *pulumiLoader) baseTypeOf(p pulumiProperty) (string, string, error) {
 				}
 			}
 			slices.Sort(values)
-			return "enum " + t.Type + "(" + strings.Join(values, ", ") + ")", "", nil
+			// The SDKs name the enum after the token.
+			return "enum " + token + " " + t.Type + "(" + strings.Join(values, ", ") + ")", "", nil
 		}
 		// The SDKs name a class after the token.
 		return "object " + token, token, nil
