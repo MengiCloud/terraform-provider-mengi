@@ -64,6 +64,11 @@ and draft release.
    `GPG_PRIVATE_KEY` (the exported private key) and `PASSPHRASE`. Environment
    secrets, not repository secrets: only a release job you approved can read
    them. The environment exists already, with rvdh as its required reviewer.
+   In its settings, under "Deployment branches and tags", choose "Selected
+   branches and tags" and add the branch `main` and the tag `v*`. The
+   workflow checks that a release runs from main, but a changed copy of it on
+   another branch would not; this rule holds outside the workflow. Before
+   approving a run started by a tag, check that the tag's commit is on main.
 2. First release: run the workflow as above. It needs the repository secret
    `MENGICLOUD_READ_TOKEN`, which the acceptance tests use already.
 3. Terraform Registry: sign in at https://registry.terraform.io with a GitHub
