@@ -93,6 +93,20 @@ jobs:
             cat changes.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      # A tag whose release was refused or did not finish must not be the
+      # last release: a dry run warns, a release fails.
+      - name: Check that the last release was published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ steps.next.outputs.mode }}
+        run: |
+          if ! problem=$(scripts/release/check-last-release.sh 2>&1); then
+            if [ "$MODE" = release ]; then
+              echo "::error::$problem"
+              exit 1
+            fi
+            echo "::warning::$problem"
+          fi
       - name: Check where a release runs
         if: ${{ steps.next.outputs.mode == 'release' }}
         env:
@@ -226,8 +240,11 @@ jobs:
       # The version was computed before this job held the release lock: a
       # release that finished meanwhile may have changed it.
       - name: Check that no release came first
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
+          problem=$(scripts/release/check-last-release.sh 2>&1) || fail "$problem"
           later=$(git tag --list 'v*' --no-merged HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tr '\n' ' ' || true)
           [ -z "$later" ] || fail "${later}released from a later commit: release main again."
           now=$(scripts/next-version.sh 2> /dev/null) || fail "scripts/next-version.sh failed."

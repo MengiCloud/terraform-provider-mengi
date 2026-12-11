@@ -116,6 +116,26 @@ func TestNextVersionScript(t *testing.T) {
 	// The highest release counts, and from 1.0 a breaking change is major.
 	git("tag", "v1.4.0", "HEAD~1")
 	next("v2.0.0")
+	if last, stderr, err := run("scripts/next-version.sh", "--last"); err != nil || last != "v1.4.0" {
+		t.Errorf("next-version.sh --last = %q, %v; want v1.4.0\n%s", last, err, stderr)
+	}
+
+	// check-last-release.sh asks gh whether that release is published; this
+	// gh knows only v0.1.0 as published.
+	bin := t.TempDir()
+	fakeGH := "#!/bin/sh\ncase \"$*\" in *' v0.1.0 '*) echo false ;; *) echo 'release not found' >&2; exit 1 ;; esac\n"
+	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(fakeGH), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if _, stderr, err := run("scripts/release/check-last-release.sh"); err == nil ||
+		!strings.Contains(stderr, "v1.4.0, the last release tag before this commit, has no published release") {
+		t.Errorf("check-last-release.sh with v1.4.0 unpublished: %v\n%s; want it refused", err, stderr)
+	}
+	git("tag", "-d", "v1.4.0")
+	if out, stderr, err := run("scripts/release/check-last-release.sh"); err != nil || out != "v0.1.0 is published" {
+		t.Errorf("check-last-release.sh with v0.1.0 published = %q, %v\n%s", out, err, stderr)
+	}
 
 	// A shallow clone has not the tags of earlier commits.
 	shallow := filepath.Join(t.TempDir(), "shallow")

@@ -3,6 +3,7 @@
 # on stdout, and what changed since the last release on stderr.
 #
 #   scripts/next-version.sh
+#   scripts/next-version.sh --last    # only the last release's tag, if any
 #
 # The last release is the highest vX.Y.Z tag on an ancestor of HEAD; a tag on
 # HEAD itself is the release being made or checked, not the last one.
@@ -14,6 +15,19 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# A shallow clone lacks the tags of earlier commits, and would release
+# v0.1.0 again.
+if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
+  echo "This clone is shallow: run git fetch --unshallow --tags and try again" >&2
+  exit 1
+fi
+tags=$(git tag --list 'v*' --merged HEAD --no-contains HEAD)
+last=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1 || true)
+if [ "${1:-}" = --last ]; then
+  echo "$last"
+  exit
+fi
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -27,14 +41,6 @@ if ! cmp -s "$tmp/now.json" provider-schema.json; then
   exit 1
 fi
 
-# A shallow clone lacks the tags of earlier commits, and would release
-# v0.1.0 again.
-if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
-  echo "This clone is shallow: run git fetch --unshallow --tags and try again" >&2
-  exit 1
-fi
-tags=$(git tag --list 'v*' --merged HEAD --no-contains HEAD)
-last=$(grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' <<< "$tags" | sort -V | tail -n 1 || true)
 if [ -z "$last" ]; then
   "$tmp/nextversion"
   exit
