@@ -550,12 +550,13 @@ func (r *deploymentResource) Create(ctx context.Context, req resource.CreateRequ
 		if d == nil {
 			d = created
 		}
-		// Saved with the error, Terraform marks it tainted: the next apply
-		// replaces it.
+		// Saved with the error, Terraform marks it tainted and the next
+		// apply replaces it. Pulumi keeps nothing of a failed create, so the
+		// error says what to do under either.
 		resp.Diagnostics.Append(resp.State.Set(ctx, deploymentFromAPI(d))...)
 		resp.Diagnostics.AddError("Deployment failed and could not be deleted",
-			fmt.Sprintf("%s.\n\nDeleting it failed too: %s.\n\nIt is in the state as tainted, so the next apply "+
-				"replaces it.", err, cleanupErr))
+			fmt.Sprintf("%s.\n\nDeleting it failed too: %s.\n\nThe deployment is still in Mengi Cloud. Delete it "+
+				"there before applying again.", err, cleanupErr))
 		return
 	}
 	resp.Diagnostics.AddError("Deployment failed and was deleted",

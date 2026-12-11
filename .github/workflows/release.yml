@@ -1,0 +1,328 @@
+name: Release
+
+# Releases the provider to the Terraform Registry, at the version that
+# scripts/next-version.sh computes from how the provider's schema changed
+# since the last release (RELEASING.md).
+#
+# Every run first does a dry run: it builds the release files of that
+# version with goreleaser, signs SHA256SUMS with a key generated in the job
+# and thrown away after it, checks the files as the registry needs them
+# (scripts/release/check-dist.sh), and has Terraform and OpenTofu install
+# the provider from them through the registry protocol and plan the docs'
+# example against an offline Mengi Cloud stack (scripts/release/
+# install-proof.sh). A pull request to main, or a run of this workflow with
+# dry_run (the default), stops there and publishes nothing. GitHub runs a
+# workflow_dispatch only of a workflow on main, so a pull request, draft or
+# not, is where a change to this workflow is proven.
+#
+# A run with dry_run unset, from main, or a pushed vX.Y.Z tag on main, is a
+# release. Once the dry run passed, it waits in the environment "release"
+# for approval, tags vX.Y.Z, builds and signs the files with the release key
+# (the environment's secrets GPG_PRIVATE_KEY and PASSPHRASE), uploads them to
+# a draft GitHub release, checks them again, and publishes the release,
+# which the registry picks up. A pushed tag must be the version the changes
+# call for, so that a breaking change cannot ship as a patch; a release
+# dispatch can raise that version with the bump input (never lower it), for a
+# breaking change the schema comparison cannot see. A tag this workflow
+# pushes starts no other run.
+#
+# mengicloud is a private repository on git.mengi.cloud: the install proof
+# needs the repository secret MENGICLOUD_READ_TOKEN. A dry run without it,
+# as on a pull request from a fork, skips the proof with a warning; a release
+# fails. Never trigger on pull_request_target: it hands secrets to code from
+# a fork.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and check everything, publish nothing
+        type: boolean
+        default: true
+      bump:
+        description: Raise the version the changes call for, never lower it (a reviewed breaking change the schema comparison cannot see)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its dry run; nothing else does.
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  GORELEASER_VERSION: v2.20.5
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      mode: ${{ steps.next.outputs.mode }}
+    steps:
+      # Every tag, to find the last release and check a new one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - id: next
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          RAISE: ${{ inputs.bump }}
+        run: |
+          args=()
+          if [ -n "$RAISE" ] && [ "$RAISE" != auto ]; then args+=(--raise "$RAISE"); fi
+          version=$(scripts/next-version.sh "${args[@]}" 2> changes.txt) || { cat changes.txt >&2; exit 1; }
+          cat changes.txt
+          if [ "$GITHUB_EVENT_NAME" = push ] || { [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$DRY_RUN" = false ]; }; then
+            mode=release
+          else
+            mode=dry-run
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          {
+            echo "## $version ($mode)"
+            echo '```'
+            cat changes.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # A tag whose release was refused or did not finish must not be the
+      # last release: a dry run warns, a release fails.
+      - name: Check that the last release was published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ steps.next.outputs.mode }}
+        run: |
+          if ! problem=$(scripts/release/check-last-release.sh 2>&1); then
+            if [ "$MODE" = release ]; then
+              echo "::error::$problem"
+              exit 1
+            fi
+            echo "::warning::$problem"
+          fi
+      - name: Check where a release runs
+        if: ${{ steps.next.outputs.mode == 'release' }}
+        env:
+          TAG: ${{ steps.next.outputs.version }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF" != refs/heads/main ]; then
+            fail "A release runs from main, not $GITHUB_REF_NAME."
+          fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            fail "The changes since the last release call for $TAG, not $GITHUB_REF_NAME: delete the tag and release with this workflow."
+          fi
+          git merge-base --is-ancestor HEAD origin/main || fail "$GITHUB_SHA is not on main."
+
+  dry-run:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      # A key of this run only, with a passphrase like the release key's:
+      # the release key never reaches a dry run. It goes through the import
+      # the release job does, so that signing as a release signs is tested.
+      - name: Generate a throwaway signing key
+        run: |
+          export GNUPGHOME=$RUNNER_TEMP/keygen
+          mkdir -m 700 "$GNUPGHOME"
+          PASSPHRASE=$(openssl rand -hex 16)
+          gpg --batch --pinentry-mode loopback --passphrase "$PASSPHRASE" \
+            --quick-gen-key 'Mengi Cloud release dry run <release-dry-run@mengi.invalid>' rsa4096 sign 1d
+          GPG_PRIVATE_KEY=$(gpg --batch --pinentry-mode loopback --passphrase "$PASSPHRASE" --armor --export-secret-keys)
+          gpgconf --kill gpg-agent
+          export GNUPGHOME=$RUNNER_TEMP/gnupg GPG_PRIVATE_KEY PASSPHRASE
+          fingerprint=$(scripts/release/import-signing-key.sh "$RUNNER_TEMP/signing-key.asc")
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          echo "GPG_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
+      - name: Build the release files
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: ${{ env.GORELEASER_VERSION }}
+          args: release --snapshot --clean
+        env:
+          NEXT_VERSION: ${{ env.TAG }}
+      - name: Check them as the registry needs them
+        run: scripts/release/check-dist.sh dist "${TAG#v}" "$RUNNER_TEMP/signing-key.asc"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: |
+            dist/*.zip
+            dist/*_SHA256SUMS
+            dist/*_SHA256SUMS.sig
+            dist/*_manifest.json
+          if-no-files-found: error
+      # A step's if cannot read secrets.
+      - id: token
+        env:
+          TOKEN: ${{ secrets.MENGICLOUD_READ_TOKEN }}
+          MODE: ${{ needs.version.outputs.mode }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ "$MODE" = release ]; then
+            echo "::error::A release needs the install proof: set the repository secret MENGICLOUD_READ_TOKEN."
+            exit 1
+          else
+            echo "::warning::Install proof skipped: set the repository secret MENGICLOUD_READ_TOKEN to a git.mengi.cloud token that can read mengi-cloud/mengicloud."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+      # The backend the proof plans against. The token is only for the
+      # clone: the steps below run code from the pull request, which must
+      # not find it in .mengicloud/.git/config.
+      - if: ${{ steps.token.outputs.ready == 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          github-server-url: https://git.mengi.cloud
+          repository: mengi-cloud/mengicloud
+          ref: main
+          path: .mengicloud
+          token: ${{ secrets.MENGICLOUD_READ_TOKEN }}
+          persist-credentials: false
+      - if: ${{ steps.token.outputs.ready == 'true' }}
+        run: |
+          scripts/install-cli.sh terraform
+          scripts/install-cli.sh tofu
+      # One step: the fake worker the stack starts runs in this shell's
+      # background.
+      - name: Install from the release files and plan the docs' example
+        if: ${{ steps.token.outputs.ready == 'true' }}
+        run: |
+          echo "mengicloud $(git -C .mengicloud rev-parse HEAD)"
+          scripts/acc-stack.sh up .mengicloud
+          scripts/release/install-proof.sh dist "$RUNNER_TEMP/signing-key.asc"
+      - name: Stack logs on failure
+        if: ${{ failure() && steps.token.outputs.ready == 'true' }}
+        run: docker compose -p mengi-tfacc logs --no-color --tail=200 backend || true
+      - name: Remove the stack
+        if: ${{ always() && steps.token.outputs.ready == 'true' }}
+        run: scripts/acc-stack.sh down
+
+  release:
+    needs: [version, dry-run]
+    if: ${{ needs.version.outputs.mode == 'release' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    permissions:
+      contents: write # the tag and the GitHub release
+    env:
+      TAG: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      # The version was computed before this job held the release lock: a
+      # release that finished meanwhile may have changed it. A run again of a
+      # release that was published would upload its files again: only one
+      # that has no release or a draft goes on.
+      - name: Check that no release came first
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAISE: ${{ inputs.bump }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          problem=$(scripts/release/check-last-release.sh 2>&1) || fail "$problem"
+          rc=0
+          scripts/release/published.sh "$TAG" || rc=$?
+          case $rc in
+            0) fail "$TAG is released already." ;;
+            1) ;;
+            *) fail "Cannot tell whether $TAG is released." ;;
+          esac
+          later=$(git tag --list 'v*' --no-merged HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tr '\n' ' ' || true)
+          [ -z "$later" ] || fail "${later}released from a later commit: release main again."
+          # The version is computed without the tags on HEAD, so a rerun that
+          # selects a lower version must not publish a second version of this
+          # commit.
+          scripts/release/check-head-tags.sh "$TAG" || exit 1
+          args=()
+          if [ -n "$RAISE" ] && [ "$RAISE" != auto ]; then args+=(--raise "$RAISE"); fi
+          now=$(scripts/next-version.sh "${args[@]}" 2> /dev/null) || fail "scripts/next-version.sh failed."
+          [ "$now" = "$TAG" ] || fail "A release came first: the changes now call for $now, not $TAG. Release again."
+      - name: Import the release signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.PASSPHRASE }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::error::Set the secrets GPG_PRIVATE_KEY and PASSPHRASE of the environment release (RELEASING.md)."
+            exit 1
+          fi
+          export GNUPGHOME=$RUNNER_TEMP/gnupg
+          fingerprint=$(scripts/release/import-signing-key.sh "$RUNNER_TEMP/signing-key.asc")
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          echo "GPG_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
+      # The checkout keeps no token; the push alone gets one, so no other
+      # step can read it from .git/config. A tag that exists must name this
+      # commit: a rerun of a release that failed after tagging.
+      - name: Tag the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if commit=$(git rev-parse -q --verify "refs/tags/$TAG^{commit}"); then
+            if [ "$commit" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::$TAG already names $commit."
+              exit 1
+            fi
+          else
+            git tag "$TAG" HEAD
+          fi
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" \
+            push origin "refs/tags/$TAG"
+      - name: Build, sign and upload the release files to a draft release
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: ${{ env.GORELEASER_VERSION }}
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GORELEASER_CURRENT_TAG: ${{ env.TAG }}
+      - name: Check them as the registry needs them
+        run: scripts/release/check-dist.sh dist "${TAG#v}" "$RUNNER_TEMP/signing-key.asc"
+      # A draft reused from an attempt given up may hold more.
+      - name: Check that the draft holds exactly these files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release/check-release-assets.sh "$TAG" dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

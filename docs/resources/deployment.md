@@ -13,6 +13,11 @@ An application deployed to a Mengi Cloud cluster, from a container image or a He
 ## Example Usage
 
 ```terraform
+variable "db_password" {
+  type      = string
+  sensitive = true
+}
+
 data "mengi_cluster" "prod" {
   name = "prod-eu"
 }

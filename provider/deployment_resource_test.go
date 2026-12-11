@@ -220,3 +220,51 @@ func TestDeploymentCreateAcceptedWithoutItsID(t *testing.T) {
 		})
 	}
 }
+
+// A create whose deployment fails and cannot be deleted leaves it in Mengi
+// Cloud. Terraform keeps it in the state as tainted; Pulumi keeps nothing of
+// a failed create. The error must name it and hold under both.
+func TestDeploymentFailedCreateThatCannotBeDeleted(t *testing.T) {
+	const id = "0b5f6a39-5d0e-4b8e-8a43-7c1d2e3f4a5b"
+	deployment := func(status string) string {
+		return `{"id": "` + id + `", "user_id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+			"cluster_id": "` + testClusterID + `", "name": "web", "app_type": "container", "status": "` + status + `",
+			"error_message": "image pull failed", "docker_image": "nginx:1.27",
+			"created_at": "2026-12-10T09:00:00Z", "updated_at": "2026-12-10T09:00:00Z",
+			"environment_variables": [], "additional_ports": [], "command": []}`
+	}
+	answer := func(status int, body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			fmt.Fprint(w, body)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/deployments", answer(http.StatusCreated, deployment("pending")))
+	mux.HandleFunc("GET /api/v1/deployments/"+id, answer(http.StatusOK, deployment("failed")))
+	mux.HandleFunc("DELETE /api/v1/deployments/"+id, answer(http.StatusForbidden, `{"detail": "deletion is locked"}`))
+	mux.HandleFunc("/", http.NotFound)
+	api := newRecordingAPI(t, mux)
+
+	attrs, diags := createResource(t, api.URL+"/api/v1", "mengi_deployment",
+		map[string]any{"name": "web", "cluster_id": testClusterID, "docker_image": "nginx:1.27"})
+	errs := errorsAt(diags, "")
+	if len(errs) != 1 {
+		t.Fatalf("errors %v; want one", errs)
+	}
+	for _, want := range []string{id, "image pull failed", "deletion is locked"} {
+		if !strings.Contains(errs[0], want) {
+			t.Errorf("error %q; want it to hold %q", errs[0], want)
+		}
+	}
+	// What Terraform alone does with the state.
+	for _, terraformOnly := range []string{"tainted", "replaces it"} {
+		if strings.Contains(errs[0], terraformOnly) {
+			t.Errorf("error %q says %q, which is not true under Pulumi", errs[0], terraformOnly)
+		}
+	}
+	if attrs == nil || attrs["id"].String() != fmt.Sprintf("tftypes.String<%q>", id) {
+		t.Errorf("state %v; want the deployment kept, for Terraform to replace it", attrs)
+	}
+}

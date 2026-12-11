@@ -1,0 +1,80 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# Builds the provider for every platform the Terraform Registry serves, as
+# HashiCorp's provider scaffolding does: one zip per OS and architecture
+# holding terraform-provider-mengi_v<version>, a SHA256SUMS file listing the
+# zips and the registry manifest, and its detached binary GPG signature by
+# the key GPG_FINGERPRINT names. RELEASING.md says how a release runs.
+#
+# A snapshot (--snapshot) is versioned NEXT_VERSION, the version
+# scripts/next-version.sh chose, so its files are named as the release's:
+#
+#   NEXT_VERSION=$(scripts/next-version.sh) GPG_FINGERPRINT=<key> \
+#     goreleaser release --snapshot --clean
+version: 2
+
+project_name: terraform-provider-mengi
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos: [freebsd, windows, linux, darwin]
+    goarch: [amd64, "386", arm, arm64]
+    ignore:
+      - goos: darwin
+        goarch: "386"
+      - goos: darwin
+        goarch: arm
+      # Go 1.26 dropped windows/arm.
+      - goos: windows
+        goarch: arm
+    binary: "{{ .ProjectName }}_v{{ .Version }}"
+
+archives:
+  - formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: "{{ .ProjectName }}_{{ .Version }}_SHA256SUMS"
+  algorithm: sha256
+  # The registry reads the protocol versions from the manifest.
+  extra_files:
+    - glob: terraform-registry-manifest.json
+      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+
+signs:
+  - artifacts: checksum
+    args:
+      - --batch
+      - --local-user
+      - "{{ .Env.GPG_FINGERPRINT }}"
+      - --output
+      - ${signature}
+      - --detach-sign
+      - ${artifact}
+
+snapshot:
+  version_template: '{{ trimprefix .Env.NEXT_VERSION "v" }}'
+
+release:
+  github:
+    owner: MengiCloud
+    name: terraform-provider-mengi
+  # The release workflow checks the files it uploaded, then publishes the
+  # draft: the registry only sees a published release.
+  draft: true
+  # A rerun of a release that failed half-way replaces what it uploaded.
+  mode: keep-existing
+  replace_existing_artifacts: true
+  use_existing_draft: true
+  extra_files:
+    - glob: terraform-registry-manifest.json
+      name_template: "{{ .ProjectName }}_{{ .Version }}_manifest.json"
+
+changelog:
+  use: git
+  sort: asc
