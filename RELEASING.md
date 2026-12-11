@@ -51,7 +51,10 @@ with the workflow instead.
 
 Pushing a tag `vX.Y.Z` on main also starts a release, but only if it is the
 version the changes call for; otherwise the run fails and the tag must be
-deleted. A failed release is finished by running it again: it reuses its tag
+deleted. The version is computed without the tags on the commit being
+released, so the release job also refuses to publish a different version of
+a commit that already carries a release tag. A failed release is finished
+by running it again: it reuses its tag
 and draft release; a release already published is never made again. Until
 it is finished, or its tag and its draft release deleted, no later commit
 can be released: the last release a version is computed from must be one

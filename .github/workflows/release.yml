@@ -267,6 +267,10 @@ jobs:
           esac
           later=$(git tag --list 'v*' --no-merged HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | tr '\n' ' ' || true)
           [ -z "$later" ] || fail "${later}released from a later commit: release main again."
+          # The version is computed without the tags on HEAD, so a rerun that
+          # selects a lower version must not publish a second version of this
+          # commit.
+          scripts/release/check-head-tags.sh "$TAG" || exit 1
           args=()
           if [ -n "$RAISE" ] && [ "$RAISE" != auto ]; then args+=(--raise "$RAISE"); fi
           now=$(scripts/next-version.sh "${args[@]}" 2> /dev/null) || fail "scripts/next-version.sh failed."

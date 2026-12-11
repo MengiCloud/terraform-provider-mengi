@@ -198,6 +198,19 @@ esac
 		t.Errorf("check-last-release.sh with v0.1.0 published = %q, %v\n%s", out, err, stderr)
 	}
 
+	// A release tag on HEAD must be the one being released: the version is
+	// computed without the tags on HEAD, so a rerun that selects a lower
+	// version would otherwise publish a second version of the same commit.
+	git("tag", "v9.9.9")
+	if _, stderr, err := run("scripts/release/check-head-tags.sh", "v9.9.9"); err != nil {
+		t.Errorf("check-head-tags.sh v9.9.9 on HEAD tagged v9.9.9: %v\n%s", err, stderr)
+	}
+	if _, stderr, err := run("scripts/release/check-head-tags.sh", "v1.0.0"); err == nil ||
+		!strings.Contains(stderr, "v9.9.9") {
+		t.Errorf("check-head-tags.sh v1.0.0 on HEAD tagged v9.9.9: %v\n%s, want it refused", err, stderr)
+	}
+	git("tag", "-d", "v9.9.9")
+
 	// A shallow clone has not the tags of earlier commits.
 	shallow := filepath.Join(t.TempDir(), "shallow")
 	git("clone", "-q", "--depth", "1", "file://"+repo, shallow)
