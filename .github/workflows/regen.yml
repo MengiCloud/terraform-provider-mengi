@@ -92,10 +92,14 @@ jobs:
           VERDICT: ${{ needs.classify.outputs.verdict }}
         run: |
           set -euo pipefail
-          # Never leave an armed auto-merge or an unlabeled non-additive head behind.
+          # Never leave an armed auto-merge or an unlabeled non-additive head
+          # behind. An additive verdict's armed request is bound to the
+          # classified head via expectedHeadOid and cannot cover a newer head,
+          # so only a non-additive verdict revokes auto-merge here; that way a
+          # maintainer's own authorization on an additive regen PR is untouched.
           stand_down() {
-            gh pr merge "$PR" --disable-auto 2>/dev/null || true
             if [ "$VERDICT" != additive ]; then
+              gh pr merge "$PR" --disable-auto 2>/dev/null || true
               gh label create needs-review \
                 --description "A regen pull request whose schema diff is not additive or whose required checks did not pass" \
                 2>/dev/null || true
