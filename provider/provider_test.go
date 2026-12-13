@@ -1,12 +1,16 @@
 package provider
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
+
+	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
 )
 
 func TestServerURL(t *testing.T) {
@@ -67,5 +71,61 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 	defer mu.Unlock()
 	if len(reached) > 0 {
 		t.Errorf("the redirect's target got %q", reached)
+	}
+}
+
+// The provider identifies itself on every API call: by default as
+// terraform-provider-mengi/<version> (+terraform <cli version>), or, when
+// New was given WithUserAgent, with that string verbatim — the Pulumi bridge
+// sends pulumi-mengi/<version>.
+func TestUserAgent(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		opts   []Option
+		wantUA string
+	}{
+		{"default", nil, "terraform-provider-mengi/1.2.3 (+terraform 1.9.8)"},
+		{"WithUserAgent", []Option{WithUserAgent("pulumi-mengi/4.5.6")}, "pulumi-mengi/4.5.6"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got string
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r.Header.Get("User-Agent")
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprint(w, `{}`)
+			}))
+			t.Cleanup(api.Close)
+
+			ctx := context.Background()
+			server, err := providerserver.NewProtocol6WithError(New("1.2.3", tc.opts...)())()
+			if err != nil {
+				t.Fatal(err)
+			}
+			schemas, err := server.GetProviderSchema(ctx, &tfprotov6.GetProviderSchemaRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			providerType := schemas.Provider.ValueType()
+			configured, err := server.ConfigureProvider(ctx, &tfprotov6.ConfigureProviderRequest{
+				TerraformVersion: "1.9.8",
+				Config: dynamicValue(t, providerType, configValue(t, "provider", providerType,
+					map[string]any{"api_url": api.URL + "/api/v1", "api_key": "test-key"})),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if errs := errorsAt(configured.Diagnostics, ""); len(errs) > 0 {
+				t.Fatalf("configure: %v", errs)
+			}
+			dsType := schemas.DataSourceSchemas["mengi_organization"].ValueType()
+			// The read's answer does not matter; the request must have gone out.
+			_, _ = server.ReadDataSource(ctx, &tfprotov6.ReadDataSourceRequest{
+				TypeName: "mengi_organization",
+				Config:   dynamicValue(t, dsType, configValue(t, "mengi_organization", dsType, map[string]any{"slug": "team"})),
+			})
+			if got != tc.wantUA {
+				t.Errorf("User-Agent = %q; want %q", got, tc.wantUA)
+			}
+		})
 	}
 }

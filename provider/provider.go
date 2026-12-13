@@ -31,11 +31,30 @@ const (
 )
 
 // New returns the provider factory; version is the provider's release version.
-func New(version string) func() provider.Provider {
-	return func() provider.Provider { return &mengiProvider{version: version} }
+// Options change how the provider identifies itself to the API.
+func New(version string, opts ...Option) func() provider.Provider {
+	p := &mengiProvider{version: version}
+	for _, opt := range opts {
+		opt(p)
+	}
+	return func() provider.Provider { return p }
 }
 
-type mengiProvider struct{ version string }
+// Option configures the provider New builds.
+type Option func(*mengiProvider)
+
+// WithUserAgent sets the User-Agent the provider sends on every API call,
+// used verbatim instead of the default terraform-provider-mengi/<version>
+// (+terraform <version>). The Pulumi bridge uses it to identify as
+// pulumi-mengi/<version>.
+func WithUserAgent(userAgent string) Option {
+	return func(p *mengiProvider) { p.userAgent = userAgent }
+}
+
+type mengiProvider struct {
+	version   string
+	userAgent string
+}
 
 type providerModel struct {
 	APIURL types.String `tfsdk:"api_url"`
@@ -86,7 +105,10 @@ func (p *mengiProvider) Configure(ctx context.Context, req provider.ConfigureReq
 		resp.Diagnostics.AddAttributeError(path.Root("api_url"), "Invalid API URL", err.Error())
 		return
 	}
-	userAgent := fmt.Sprintf("terraform-provider-mengi/%s (+terraform %s)", p.version, req.TerraformVersion)
+	userAgent := p.userAgent
+	if userAgent == "" {
+		userAgent = fmt.Sprintf("terraform-provider-mengi/%s (+terraform %s)", p.version, req.TerraformVersion)
+	}
 	api, err := newClient(apiURL, apiKey, userAgent)
 	if err != nil {
 		resp.Diagnostics.AddError("Cannot create the API client", err.Error())
