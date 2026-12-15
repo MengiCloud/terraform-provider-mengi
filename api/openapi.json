@@ -1247,7 +1247,7 @@
     "type": "object"
    },
    "AutoscalingUpdate": {
-    "description": "Schema for updating cluster autoscaling configuration.\n\nA bound that is omitted keeps the cluster's current value, so a caller\ncan toggle autoscaling or change the server type without repeating the\nbounds it is not changing.",
+    "description": "Schema for updating cluster autoscaling configuration.\n\nA bound that is omitted keeps the cluster's current value, so a caller\ncan toggle autoscaling or change the server type without repeating the\nbounds it is not changing. Enabling autoscaling on a cluster that has no\nbounds yet gives it the tier's defaults for those omitted, as a new\ncluster gets.",
     "properties": {
      "autoscaling_enabled": {
       "title": "Autoscaling Enabled",
@@ -2722,6 +2722,18 @@
       "title": "Id",
       "type": "string"
      },
+     "initial_server_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The machine type the cluster was created with; the servers may run another one (server_type) after a change or a stock fallback",
+      "title": "Initial Server Type"
+     },
      "is_autopilot": {
       "default": false,
       "title": "Is Autopilot",
@@ -2828,6 +2840,14 @@
        }
       ],
       "title": "Organization Id"
+     },
+     "pending_updates": {
+      "description": "The steps of the cluster's changes still waiting for their job to report; a change is done once observed_generation reaches the generation its PATCH answered with",
+      "items": {
+       "$ref": "#/components/schemas/ClusterUpdateStep"
+      },
+      "title": "Pending Updates",
+      "type": "array"
      },
      "provider": {
       "title": "Provider",
@@ -3068,7 +3088,7 @@
    },
    "ClusterUpdate": {
     "additionalProperties": false,
-    "description": "Changes to a cluster's settings, applied as one change (PATCH /clusters/{id}).\n\nSend only the fields to change: an omitted or null field keeps its value,\nexcept dns_credential_id, where null detaches the credential. A field equal\nto the stored value changes nothing. A field the cluster cannot have is\nrefused only when it differs from the stored value. Fields a cluster cannot\nchange, such as name, provider, region and tier, are refused.",
+    "description": "Changes to a cluster's settings, applied as one change (PATCH /clusters/{id}).\n\nSend only the fields to change: an omitted or null field keeps its value,\nexcept dns_credential_id, where null detaches the credential, and the node\nbounds a cluster that had none gets when autoscaling is enabled: the\ntier's defaults, as a new cluster gets. A field equal\nto the stored value changes nothing. A field the cluster cannot have is\nrefused only when it differs from the stored value. Fields a cluster cannot\nchange, such as name, provider, region and tier, are refused.",
     "properties": {
      "autoscaling_enabled": {
       "anyOf": [
@@ -4789,6 +4809,17 @@
       ],
       "title": "Custom Domain"
      },
+     "custom_domain_target": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Custom Domain Target"
+     },
      "custom_values_yaml": {
       "anyOf": [
        {
@@ -5279,6 +5310,17 @@
        }
       ],
       "title": "Custom Domain"
+     },
+     "custom_domain_target": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Custom Domain Target"
      },
      "custom_values_yaml": {
       "anyOf": [
@@ -5888,6 +5930,17 @@
        }
       ],
       "title": "Custom Domain"
+     },
+     "custom_domain_target": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Custom Domain Target"
      },
      "custom_values_yaml": {
       "anyOf": [
