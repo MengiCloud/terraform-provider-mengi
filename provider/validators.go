@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net"
 	"regexp"
 	"strings"
 
@@ -39,6 +40,12 @@ func isFQDN(s string) bool {
 		}
 	}
 	return true
+}
+
+// isIPAddress is the API's rule for a custom domain's target: an IPv4 or IPv6
+// address as written, without a zone or surrounding spaces.
+func isIPAddress(s string) bool {
+	return net.ParseIP(s) != nil
 }
 
 // hasAtMostDecimals reports whether v has at most n decimal places; the API

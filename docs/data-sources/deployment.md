@@ -39,6 +39,7 @@ output "url" {
 - `container_port` (Number) Port the container listens on. Defaults to 8080.
 - `cpu_request` (Number) CPU reserved for each instance, in vCPUs, with at most 4 decimals. Defaults to 0.5.
 - `custom_domain` (String) Host name in your own domain to serve the deployment at, such as `app.example.com`.
+- `custom_domain_target` (String) IP address the custom domain's DNS record points at, when that is not the cluster's ingress address: a public address a firewall forwards to a cluster on a private network, for example. Only a public address gets DNS failover and its health check. Needs `custom_domain`.
 - `custom_values_yaml` (String) Values for the Helm chart, as a YAML mapping.
 - `deployment_type` (String) `docker` runs the container image `docker_image`; `helm` installs the Helm chart `helm_chart_name` from `helm_repo_url`. Defaults to `docker`.
 - `docker_image` (String) Container image to run, such as `nginx:1.27` or `ghcr.io/org/app@sha256:...`. Required when `deployment_type` is `docker`.

@@ -33,6 +33,7 @@ type deploymentModel struct {
 	AdditionalPorts       []additionalPortModel `tfsdk:"additional_ports"`
 	Backups               *backupsModel         `tfsdk:"backups"`
 	CustomDomain          types.String          `tfsdk:"custom_domain"`
+	CustomDomainTarget    types.String          `tfsdk:"custom_domain_target"`
 	HTTPSRedirect         types.Bool            `tfsdk:"https_redirect"`
 	FailoverHealthRoute   types.Bool            `tfsdk:"failover_health_route"`
 	HelmIngressValues     types.Bool            `tfsdk:"helm_ingress_values"`
@@ -124,6 +125,7 @@ func (m deploymentModel) updateRequest() client.DeploymentUpdate {
 		AdditionalPorts:       listRequest(m.AdditionalPorts, additionalPortModel.request),
 		Backups:               objectRequest(m.Backups, backupsModel.request),
 		CustomDomain:          nullableString(m.CustomDomain),
+		CustomDomainTarget:    nullableString(m.CustomDomainTarget),
 		HttpsRedirect:         nullableBool(m.HTTPSRedirect),
 		FailoverHealthRoute:   nullableBool(m.FailoverHealthRoute),
 		HelmIngressValues:     nullableBool(m.HelmIngressValues),
@@ -166,6 +168,7 @@ func (m deploymentModel) createRequest() (client.DeploymentCreate, error) {
 		AdditionalPorts:       u.AdditionalPorts,
 		Backups:               u.Backups,
 		CustomDomain:          u.CustomDomain,
+		CustomDomainTarget:    u.CustomDomainTarget,
 		HttpsRedirect:         u.HttpsRedirect,
 		FailoverHealthRoute:   u.FailoverHealthRoute,
 		HelmIngressValues:     u.HelmIngressValues,
@@ -206,6 +209,7 @@ func deploymentFromAPI(d *client.DeploymentResponse) deploymentModel {
 		AdditionalPorts:       listValue(d.AdditionalPorts, additionalPortFromAPI),
 		Backups:               objectValue(d.Backups, backupsFromAPI),
 		CustomDomain:          stringValue(d.CustomDomain),
+		CustomDomainTarget:    stringValue(d.CustomDomainTarget),
 		HTTPSRedirect:         boolValue(d.HttpsRedirect),
 		FailoverHealthRoute:   boolValue(d.FailoverHealthRoute),
 		HelmIngressValues:     boolValue(d.HelmIngressValues),

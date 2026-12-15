@@ -250,6 +250,10 @@
         "type": "string",
         "output": "optional"
       },
+      "custom_domain_target": {
+        "type": "string",
+        "output": "optional"
+      },
       "custom_values_yaml": {
         "type": "string",
         "output": "optional"
@@ -894,6 +898,11 @@
         "output": "optional"
       },
       "custom_domain": {
+        "type": "string",
+        "input": "optional",
+        "output": "optional"
+      },
+      "custom_domain_target": {
         "type": "string",
         "input": "optional",
         "output": "optional"

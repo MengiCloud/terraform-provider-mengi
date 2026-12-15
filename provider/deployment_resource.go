@@ -332,6 +332,17 @@ func deploymentResourceSchema() schema.Schema {
 					ok:          isFQDN,
 				}},
 			},
+			"custom_domain_target": schema.StringAttribute{
+				Optional: true,
+				Description: "IP address the custom domain's DNS record points at, when that is not the " +
+					"cluster's ingress address: a public address a firewall forwards to a cluster on a " +
+					"private network, for example. Only a public address gets DNS failover and its " +
+					"health check. Needs `custom_domain`.",
+				Validators: []validator.String{
+					stringCheck{description: "must be an IP address such as 203.0.113.7", ok: isIPAddress},
+					stringvalidator.AlsoRequires(path.MatchRoot("custom_domain")),
+				},
+			},
 			"https_redirect": schema.BoolAttribute{
 				Optional: true,
 				Description: "Whether plain HTTP requests are redirected to HTTPS, with HSTS on the HTTPS " +

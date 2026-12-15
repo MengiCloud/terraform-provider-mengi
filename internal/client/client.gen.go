@@ -382,7 +382,9 @@ type AppType string
 //
 // A bound that is omitted keeps the cluster's current value, so a caller
 // can toggle autoscaling or change the server type without repeating the
-// bounds it is not changing.
+// bounds it is not changing. Enabling autoscaling on a cluster that has no
+// bounds yet gives it the tier's defaults for those omitted, as a new
+// cluster gets.
 type AutoscalingUpdate struct {
 	AutoscalingEnabled bool                      `json:"autoscaling_enabled"`
 	MaxNodes           nullable.Nullable[int]    `json:"max_nodes,omitempty"`
@@ -451,8 +453,11 @@ type ClusterResponse struct {
 	ErrorMessage nullable.Nullable[string] `json:"error_message,omitempty"`
 
 	// Generation Counts the accepted changes of the cluster's settings. PATCH /clusters/{id} answers with the generation its change got
-	Generation        *int                      `json:"generation,omitempty"`
-	Id                openapi_types.UUID        `json:"id"`
+	Generation *int               `json:"generation,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// InitialServerType The machine type the cluster was created with; the servers may run another one (server_type) after a change or a stock fallback
+	InitialServerType nullable.Nullable[string] `json:"initial_server_type,omitempty"`
 	IsAutopilot       *bool                     `json:"is_autopilot,omitempty"`
 	IsByoc            *bool                     `json:"is_byoc,omitempty"`
 	IsImported        *bool                     `json:"is_imported,omitempty"`
@@ -471,8 +476,11 @@ type ClusterResponse struct {
 	Name               string                 `json:"name"`
 
 	// ObservedGeneration Every change of the cluster's settings up to this generation is applied or failed. A change is done once this reaches the generation its PATCH answered with
-	ObservedGeneration        *int                                  `json:"observed_generation,omitempty"`
-	OrganizationId            nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
+	ObservedGeneration *int                                  `json:"observed_generation,omitempty"`
+	OrganizationId     nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
+
+	// PendingUpdates The steps of the cluster's changes still waiting for their job to report; a change is done once observed_generation reaches the generation its PATCH answered with
+	PendingUpdates            *[]ClusterUpdateStep                  `json:"pending_updates,omitempty"`
 	Provider                  string                                `json:"provider"`
 	ProvisioningCompletedAt   nullable.Nullable[time.Time]          `json:"provisioning_completed_at,omitempty"`
 	ProvisioningStartedAt     nullable.Nullable[time.Time]          `json:"provisioning_started_at,omitempty"`
@@ -508,7 +516,9 @@ type ClusterTier string
 // ClusterUpdate Changes to a cluster's settings, applied as one change (PATCH /clusters/{id}).
 //
 // Send only the fields to change: an omitted or null field keeps its value,
-// except dns_credential_id, where null detaches the credential. A field equal
+// except dns_credential_id, where null detaches the credential, and the node
+// bounds a cluster that had none gets when autoscaling is enabled: the
+// tier's defaults, as a new cluster gets. A field equal
 // to the stored value changes nothing. A field the cluster cannot have is
 // refused only when it differs from the stored value. Fields a cluster cannot
 // change, such as name, provider, region and tier, are refused.
@@ -701,6 +711,7 @@ type DeploymentCreate struct {
 	ContainerPort         nullable.Nullable[int]                   `json:"container_port,omitempty"`
 	CpuRequest            nullable.Nullable[float64]               `json:"cpu_request,omitempty"`
 	CustomDomain          nullable.Nullable[string]                `json:"custom_domain,omitempty"`
+	CustomDomainTarget    nullable.Nullable[string]                `json:"custom_domain_target,omitempty"`
 	CustomValuesYaml      nullable.Nullable[string]                `json:"custom_values_yaml,omitempty"`
 	DeploymentType        *string                                  `json:"deployment_type,omitempty"`
 	DockerImage           nullable.Nullable[string]                `json:"docker_image,omitempty"`
@@ -745,6 +756,7 @@ type DeploymentResponse struct {
 	CpuRequest            nullable.Nullable[float64]               `json:"cpu_request,omitempty"`
 	CreatedAt             time.Time                                `json:"created_at"`
 	CustomDomain          nullable.Nullable[string]                `json:"custom_domain,omitempty"`
+	CustomDomainTarget    nullable.Nullable[string]                `json:"custom_domain_target,omitempty"`
 	CustomValuesYaml      nullable.Nullable[string]                `json:"custom_values_yaml,omitempty"`
 	DeploymentType        nullable.Nullable[string]                `json:"deployment_type,omitempty"`
 	DockerImage           nullable.Nullable[string]                `json:"docker_image,omitempty"`
@@ -797,6 +809,7 @@ type DeploymentUpdate struct {
 	ContainerPort         nullable.Nullable[int]                   `json:"container_port,omitempty"`
 	CpuRequest            nullable.Nullable[float64]               `json:"cpu_request,omitempty"`
 	CustomDomain          nullable.Nullable[string]                `json:"custom_domain,omitempty"`
+	CustomDomainTarget    nullable.Nullable[string]                `json:"custom_domain_target,omitempty"`
 	CustomValuesYaml      nullable.Nullable[string]                `json:"custom_values_yaml,omitempty"`
 	DockerImage           nullable.Nullable[string]                `json:"docker_image,omitempty"`
 	EnvironmentVariables  nullable.Nullable[[]EnvironmentVariable] `json:"environment_variables,omitempty"`

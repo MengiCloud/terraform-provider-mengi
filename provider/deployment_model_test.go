@@ -54,6 +54,7 @@ func fullDeployment() deploymentModel {
 	m.AdditionalPorts = []additionalPortModel{{Port: types.Int64Value(9090), Name: types.StringValue("metrics"), Protocol: types.StringNull()}}
 	m.Backups = &backupsModel{Enabled: types.BoolValue(false), Schedule: types.StringValue("daily"), RetentionDays: types.Int64Value(7)}
 	m.CustomDomain = types.StringValue("app.example.com")
+	m.CustomDomainTarget = types.StringValue("203.0.113.7")
 	m.HTTPSRedirect = types.BoolValue(false)
 	m.FailoverHealthRoute = types.BoolValue(true)
 	m.ImageUpdateStrategy = types.StringValue("semver")
@@ -107,7 +108,8 @@ func TestDeploymentCreateRequest(t *testing.T) {
 			"readiness": null, "startup": null},
 		"additional_ports": [{"port": 9090, "name": "metrics", "protocol": null}],
 		"backups": {"enabled": false, "schedule": "daily", "retention_days": 7},
-		"custom_domain": "app.example.com", "https_redirect": false, "failover_health_route": true,
+		"custom_domain": "app.example.com", "custom_domain_target": "203.0.113.7",
+		"https_redirect": false, "failover_health_route": true,
 		"image_update_strategy": "semver", "image_update_constraint": "~1.27",
 		"image_allow_tags": "^1\\.", "image_ignore_tags": "-rc", "run_as_uid": 1000}`)
 	if got := jsonOf(t, body); !reflect.DeepEqual(got, want) {
@@ -124,7 +126,7 @@ func TestDeploymentUpdateRequestClearsRemovedSettings(t *testing.T) {
 		"name": "web", "docker_image": "nginx:1.27", "container_port": 8080, "replicas": 1,
 		"cpu_request": 0.5, "memory_request_mb": 512, "image_update_strategy": "disabled",
 		"storage_size_gb": null, "command": null, "args": null, "environment_variables": null, "volumes": null,
-		"health_checks": null, "additional_ports": null, "backups": null, "custom_domain": null,
+		"health_checks": null, "additional_ports": null, "backups": null, "custom_domain": null, "custom_domain_target": null,
 		"https_redirect": null, "failover_health_route": null, "helm_ingress_values": null,
 		"helm_chart_version": null, "custom_values_yaml": null, "image_update_constraint": null,
 		"image_allow_tags": null, "image_ignore_tags": null, "run_as_uid": null}`)
@@ -224,9 +226,10 @@ func TestDeploymentFromAPIFillsInTheAPIsDefaults(t *testing.T) {
 		t.Errorf("backups = %+v; want %+v", got.Backups, want)
 	}
 	if got.EnvironmentVariables != nil || got.AdditionalPorts != nil || got.Command != nil ||
-		got.CustomDomain != types.StringNull() || got.OrganizationID != types.StringNull() {
-		t.Errorf("absent or empty settings read as %v, %v, %v, %v, %v; want null", got.EnvironmentVariables,
-			got.AdditionalPorts, got.Command, got.CustomDomain, got.OrganizationID)
+		got.CustomDomain != types.StringNull() || got.CustomDomainTarget != types.StringNull() ||
+		got.OrganizationID != types.StringNull() {
+		t.Errorf("absent or empty settings read as %v, %v, %v, %v, %v, %v; want null", got.EnvironmentVariables,
+			got.AdditionalPorts, got.Command, got.CustomDomain, got.CustomDomainTarget, got.OrganizationID)
 	}
 	d.HealthChecks = nullable.NewNullableWithValue(client.HealthChecksConfig{})
 	if got := deploymentFromAPI(&d); got.HealthChecks != nil {
