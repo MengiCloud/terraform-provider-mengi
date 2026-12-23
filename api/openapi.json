@@ -1062,6 +1062,11 @@
      "title": {
       "title": "Title",
       "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
      }
     },
     "required": [
@@ -1069,6 +1074,7 @@
      "category",
      "slug",
      "title",
+     "updated_at",
      "body"
     ],
     "title": "ArticleDetail",
@@ -1157,13 +1163,19 @@
      "title": {
       "title": "Title",
       "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "title": "Updated At",
+      "type": "string"
      }
     },
     "required": [
      "id",
      "category",
      "slug",
-     "title"
+     "title",
+     "updated_at"
     ],
     "title": "ArticleSummary",
     "type": "object"
@@ -2448,6 +2460,17 @@
       ],
       "title": "Provider"
      },
+     "quoted_server_types": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/QuotedServerTypes"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Single-location Hetzner dedicated and production clusters: the server types of the plan shown before creating it. The cluster is built from them; when Hetzner's catalogue no longer gives the same plan, or none can be made now, it is not created: 409 quote_changed, whose detail's plan is the plan it gives now (as GET /providers/hetzner/plan lists it), or 503 quote_unconfirmed."
+     },
      "region": {
       "anyOf": [
        {
@@ -3462,6 +3485,15 @@
     ],
     "title": "CountryOption",
     "type": "object"
+   },
+   "CreatedBy": {
+    "enum": [
+     "provisioning",
+     "ingress_controller",
+     "cluster_autoscaler"
+    ],
+    "title": "CreatedBy",
+    "type": "string"
    },
    "CurrentUsageResponse": {
     "description": "Current usage and cost estimate.",
@@ -6922,6 +6954,135 @@
     "title": "HelmChartOption",
     "type": "object"
    },
+   "HetznerPlanItem": {
+    "properties": {
+     "count": {
+      "title": "Count",
+      "type": "integer"
+     },
+     "created_by": {
+      "$ref": "#/components/schemas/CreatedBy",
+      "description": "provisioning: built with the cluster; ingress_controller: created for the cluster's ingress controller once the cluster runs"
+     },
+     "disk_gb": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Servers only",
+      "title": "Disk Gb"
+     },
+     "hetzner_type": {
+      "description": "Hetzner's name of its type: a server type (cpx22), lb11, or ipv4",
+      "title": "Hetzner Type",
+      "type": "string"
+     },
+     "kind": {
+      "$ref": "#/components/schemas/ResourceKind"
+     },
+     "line_monthly_net": {
+      "description": "Net monthly price of all `count` of them",
+      "title": "Line Monthly Net",
+      "type": "number"
+     },
+     "location": {
+      "title": "Location",
+      "type": "string"
+     },
+     "memory_gb": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Servers only",
+      "title": "Memory Gb"
+     },
+     "role": {
+      "$ref": "#/components/schemas/PlanRole",
+      "description": "What the resource is for"
+     },
+     "unit_monthly_net": {
+      "description": "Net monthly price of one, in the plan's currency",
+      "title": "Unit Monthly Net",
+      "type": "number"
+     },
+     "vcpus": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Servers only",
+      "title": "Vcpus"
+     }
+    },
+    "required": [
+     "role",
+     "kind",
+     "hetzner_type",
+     "location",
+     "count",
+     "unit_monthly_net",
+     "line_monthly_net",
+     "created_by"
+    ],
+    "title": "HetznerPlanItem",
+    "type": "object"
+   },
+   "HetznerPlanResponse": {
+    "properties": {
+     "currency": {
+      "title": "Currency",
+      "type": "string"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/HetznerPlanItem"
+      },
+      "title": "Items",
+      "type": "array"
+     },
+     "location": {
+      "title": "Location",
+      "type": "string"
+     },
+     "priced_at": {
+      "description": "When Hetzner's prices and stock were read",
+      "format": "date-time",
+      "title": "Priced At",
+      "type": "string"
+     },
+     "tier": {
+      "$ref": "#/components/schemas/ClusterTier"
+     },
+     "total_monthly_net": {
+      "description": "Net monthly price of every item",
+      "title": "Total Monthly Net",
+      "type": "number"
+     }
+    },
+    "required": [
+     "tier",
+     "location",
+     "currency",
+     "priced_at",
+     "total_monthly_net",
+     "items"
+    ],
+    "title": "HetznerPlanResponse",
+    "type": "object"
+   },
    "ImageInfo": {
     "properties": {
      "description": {
@@ -9358,6 +9519,18 @@
     "title": "PasskeyRenameRequest",
     "type": "object"
    },
+   "PlanRole": {
+    "enum": [
+     "control_plane",
+     "worker",
+     "nat_gateway",
+     "nat_ipv4",
+     "api_load_balancer",
+     "ingress_load_balancer"
+    ],
+    "title": "PlanRole",
+    "type": "string"
+   },
    "PlanType": {
     "enum": [
      "free"
@@ -9541,6 +9714,39 @@
      "conflicts"
     ],
     "title": "PreflightImportResponse",
+    "type": "object"
+   },
+   "QuotedServerTypes": {
+    "description": "The server types the quote shown for a new Hetzner cluster lists (GET /providers/hetzner/plan).",
+    "properties": {
+     "control_plane": {
+      "maxLength": 50,
+      "minLength": 2,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "title": "Control Plane",
+      "type": "string"
+     },
+     "nat_gateway": {
+      "maxLength": 50,
+      "minLength": 2,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "title": "Nat Gateway",
+      "type": "string"
+     },
+     "worker": {
+      "maxLength": 50,
+      "minLength": 2,
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "title": "Worker",
+      "type": "string"
+     }
+    },
+    "required": [
+     "worker",
+     "control_plane",
+     "nat_gateway"
+    ],
+    "title": "QuotedServerTypes",
     "type": "object"
    },
    "RegionLocationsUpdate": {
@@ -10010,6 +10216,15 @@
     ],
     "title": "ResourceEventResponse",
     "type": "object"
+   },
+   "ResourceKind": {
+    "enum": [
+     "server",
+     "load_balancer",
+     "primary_ip"
+    ],
+    "title": "ResourceKind",
+    "type": "string"
    },
    "ResourceRequirements": {
     "properties": {
@@ -19670,7 +19885,7 @@
   },
   "/api/v1/organizations/{slug}/transfer-resource": {
    "post": {
-    "description": "Transfer a cluster or a cloud/DNS credential to this organization.\n\nThe caller must be an ADMIN/OWNER of both the resource's current organization\nand the target organization. Transferring a cluster cascades to everything it\nowns (deployments, databases, and their secrets) so the org-inheritance\ninvariant is preserved.\n\nDeployments, databases and secrets are not transferred on their own: that\nwould only change the row's organization while the workload keeps running\non (and its secrets stay in) the old organization. They get a 400 that\npoints to the route that moves them properly. The check depends on the\nrequest body only and runs before any lookup, so it discloses nothing.\n\nThe target org is addressed by slug and checked next, like every other\n/{slug} endpoint here (404 if missing, 403 if not an ADMIN member). The\nresource is addressed by id and follows require_resource: a caller with no\nrelationship to it gets the same 404 as for a missing id, so its existence\nis not disclosed; a member of its org below ADMIN gets 403.\n\nA cloud credential with an IPsec tunnel gets a 409 when the target org\nalready takes TUNNEL_IPSEC_MAX_PER_ORGANIZATION pool addresses (held, or\nfreed within the cooldown), as a create there would.",
+    "description": "Transfer a cluster or a cloud/DNS credential to this organization.\n\nThe caller must be an ADMIN/OWNER of both the resource's current organization\nand the target organization. Transferring a cluster cascades to everything it\nowns (deployments, databases, and their secrets) so the org-inheritance\ninvariant is preserved.\n\nDeployments, databases and secrets are not transferred on their own: that\nwould only change the row's organization while the workload keeps running\non (and its secrets stay in) the old organization. They get a 400 that\npoints to the route that moves them properly. The check depends on the\nrequest body only and runs before any lookup, so it discloses nothing.\n\nThe target org is addressed by slug and checked next, like every other\n/{slug} endpoint here (404 if missing, 403 if not an ADMIN member). The\nresource is addressed by id and follows require_resource: a caller with no\nrelationship to it gets the same 404 as for a missing id, so its existence\nis not disclosed; a member of its org below ADMIN gets 403.\n\nA dedicated Hetzner cluster hosted by Mengi (not on the shared tier, not\nin the customer's own cloud account) stays in its organization: its\ntransfer gets a 409 with the code cluster_not_transferable.\n\nA cloud credential with an IPsec tunnel gets a 409 when the target org\nalready takes TUNNEL_IPSEC_MAX_PER_ORGANIZATION pool addresses (held, or\nfreed within the cooldown), as a create there would.",
     "operationId": "transfer_resource_api_v1_organizations__slug__transfer_resource_post",
     "parameters": [
      {
@@ -19775,6 +19990,102 @@
      }
     },
     "summary": "List Providers",
+    "tags": [
+     "providers"
+    ]
+   }
+  },
+  "/api/v1/providers/hetzner/plan": {
+   "get": {
+    "description": "Everything Hetzner bills for a new cluster: each server, IPv4 address and load\nbalancer with its type, location, count and live net monthly price, and the total.\nA cluster created with the same tier, location, server type and min_nodes is built\nfrom these, unless Hetzner's stock changes in between.",
+    "operationId": "get_hetzner_plan_api_v1_providers_hetzner_plan_get",
+    "parameters": [
+     {
+      "description": "Cluster tier",
+      "in": "query",
+      "name": "tier",
+      "required": true,
+      "schema": {
+       "description": "Cluster tier",
+       "enum": [
+        "dedicated",
+        "production"
+       ],
+       "title": "Tier",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Hetzner location, as listed by /providers/hetzner/regions",
+      "in": "query",
+      "name": "location",
+      "required": true,
+      "schema": {
+       "description": "Hetzner location, as listed by /providers/hetzner/regions",
+       "title": "Location",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Worker server type the cluster will be created with; default the cheapest that fits and is in stock",
+      "in": "query",
+      "name": "server_type",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Worker server type the cluster will be created with; default the cheapest that fits and is in stock",
+       "title": "Server Type"
+      }
+     },
+     {
+      "description": "The min_nodes the cluster will be created with: the workers it starts with. Default the tier's fewest; refused when creating the cluster would refuse it",
+      "in": "query",
+      "name": "min_nodes",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "The min_nodes the cluster will be created with: the workers it starts with. Default the tier's fewest; refused when creating the cluster would refuse it",
+       "title": "Min Nodes"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HetznerPlanResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Hetzner Plan",
     "tags": [
      "providers"
     ]
