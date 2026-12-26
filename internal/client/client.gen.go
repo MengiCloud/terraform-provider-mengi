@@ -420,11 +420,14 @@ type ClusterCreate struct {
 	Name                   string                                `json:"name"`
 	OrganizationId         nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
 	Provider               nullable.Nullable[string]             `json:"provider,omitempty"`
-	Region                 nullable.Nullable[string]             `json:"region,omitempty"`
-	RegionLocations        nullable.Nullable[[]string]           `json:"region_locations,omitempty"`
-	ServerType             nullable.Nullable[string]             `json:"server_type,omitempty"`
-	Tier                   *ClusterTier                          `json:"tier,omitempty"`
-	UseByoc                *bool                                 `json:"use_byoc,omitempty"`
+
+	// QuotedServerTypes Single-location Hetzner dedicated and production clusters: the server types of the plan shown before creating it. The cluster is built from them; when Hetzner's catalogue no longer gives the same plan, or none can be made now, it is not created: 409 quote_changed, whose detail's plan is the plan it gives now (as GET /providers/hetzner/plan lists it), or 503 quote_unconfirmed.
+	QuotedServerTypes nullable.Nullable[QuotedServerTypes] `json:"quoted_server_types,omitempty"`
+	Region            nullable.Nullable[string]            `json:"region,omitempty"`
+	RegionLocations   nullable.Nullable[[]string]          `json:"region_locations,omitempty"`
+	ServerType        nullable.Nullable[string]            `json:"server_type,omitempty"`
+	Tier              *ClusterTier                         `json:"tier,omitempty"`
+	UseByoc           *bool                                `json:"use_byoc,omitempty"`
 }
 
 // ClusterCreateComponentBundleVersion defines model for ClusterCreate.ComponentBundleVersion.
@@ -701,9 +704,12 @@ type DatabaseUpdate struct {
 
 // DeploymentCreate defines model for DeploymentCreate.
 type DeploymentCreate struct {
-	AdditionalPorts       nullable.Nullable[[]AdditionalPort]      `json:"additional_ports,omitempty"`
-	AppType               *AppType                                 `json:"app_type,omitempty"`
-	Args                  nullable.Nullable[[]string]              `json:"args,omitempty"`
+	AdditionalPorts nullable.Nullable[[]AdditionalPort] `json:"additional_ports,omitempty"`
+	AppType         *AppType                            `json:"app_type,omitempty"`
+	Args            nullable.Nullable[[]string]         `json:"args,omitempty"`
+
+	// AvoidInterruptions For apps with one copy that start slowly: Mengi does not move the app to save or balance capacity. The server it runs on cannot be removed while the app is there, which can cost more on clusters with automatic scaling. Planned updates of servers and Kubernetes still restart the app. Switching this restarts the app once; automatic CPU and memory right-sizing then applies at its next restart. Docker deployments on dedicated clusters only. Off by default.
+	AvoidInterruptions    nullable.Nullable[bool]                  `json:"avoid_interruptions,omitempty"`
 	Backups               nullable.Nullable[BackupsConfig]         `json:"backups,omitempty"`
 	ClusterId             openapi_types.UUID                       `json:"cluster_id"`
 	Command               nullable.Nullable[[]string]              `json:"command,omitempty"`
@@ -746,6 +752,7 @@ type DeploymentResponse struct {
 	AdditionalPorts       nullable.Nullable[[]AdditionalPort]      `json:"additional_ports,omitempty"`
 	AppType               AppType                                  `json:"app_type"`
 	Args                  nullable.Nullable[[]string]              `json:"args,omitempty"`
+	AvoidInterruptions    nullable.Nullable[bool]                  `json:"avoid_interruptions,omitempty"`
 	Backups               nullable.Nullable[BackupsConfig]         `json:"backups,omitempty"`
 	ClusterError          nullable.Nullable[string]                `json:"cluster_error,omitempty"`
 	ClusterId             openapi_types.UUID                       `json:"cluster_id"`
@@ -801,8 +808,11 @@ type DeploymentStatus string
 // config always hold a value and ignore null. A request that changes
 // nothing does not redeploy.
 type DeploymentUpdate struct {
-	AdditionalPorts       nullable.Nullable[[]AdditionalPort]      `json:"additional_ports,omitempty"`
-	Args                  nullable.Nullable[[]string]              `json:"args,omitempty"`
+	AdditionalPorts nullable.Nullable[[]AdditionalPort] `json:"additional_ports,omitempty"`
+	Args            nullable.Nullable[[]string]         `json:"args,omitempty"`
+
+	// AvoidInterruptions For apps with one copy that start slowly: Mengi does not move the app to save or balance capacity. The server it runs on cannot be removed while the app is there, which can cost more on clusters with automatic scaling. Planned updates of servers and Kubernetes still restart the app. Switching this restarts the app once; automatic CPU and memory right-sizing then applies at its next restart. Docker deployments on dedicated clusters only. Off by default.
+	AvoidInterruptions    nullable.Nullable[bool]                  `json:"avoid_interruptions,omitempty"`
 	Backups               nullable.Nullable[BackupsConfig]         `json:"backups,omitempty"`
 	Command               nullable.Nullable[[]string]              `json:"command,omitempty"`
 	Config                nullable.Nullable[map[string]any]        `json:"config,omitempty"`
@@ -926,6 +936,13 @@ type OrganizationResponse struct {
 
 // OrganizationRole defines model for OrganizationRole.
 type OrganizationRole string
+
+// QuotedServerTypes The server types the quote shown for a new Hetzner cluster lists (GET /providers/hetzner/plan).
+type QuotedServerTypes struct {
+	ControlPlane string `json:"control_plane"`
+	NatGateway   string `json:"nat_gateway"`
+	Worker       string `json:"worker"`
+}
 
 // RegionLocationsUpdate Schema for updating multi-region locations on a Hetzner production cluster.
 type RegionLocationsUpdate struct {
