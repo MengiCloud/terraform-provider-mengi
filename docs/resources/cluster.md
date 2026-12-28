@@ -51,7 +51,7 @@ output "kubeconfig" {
 
 ### Optional
 
-- `autoscaling_enabled` (Boolean) Whether the number of worker nodes follows the load. Defaults to false.
+- `autoscaling_enabled` (Boolean) Whether the number of worker nodes follows the load. Unset at create, the platform's default applies.
 - `cloud_credential_id` (String) ID of a validated cloud credential of `cloud_provider`: the cluster then runs in your own cloud account. Unset, it runs in Mengi Cloud's. Changing it replaces the cluster.
 - `component_bundle_version` (String) Release channel of the components Mengi Cloud runs in the cluster, such as its ingress and certificates: `stable` or `latest`. Defaults to `stable`.
 - `dns_credential_id` (String) ID of a validated DNS credential whose domain the cluster manages DNS records in. Unset, none: removing it detaches the credential.

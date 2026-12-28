@@ -269,6 +269,14 @@ func sentInt(v types.Int64) nullable.Nullable[int] {
 	return nullable.NewNullableWithValue(int(v.ValueInt64()))
 }
 
+func sentBool(v types.Bool) *bool {
+	if !isSet(v) {
+		return nil
+	}
+	b := v.ValueBool()
+	return &b
+}
+
 func sentUUID(v types.String) nullable.Nullable[uuid.UUID] {
 	if !isSet(v) {
 		return nil
@@ -290,7 +298,7 @@ func (m clusterResourceModel) replaces(state clusterResourceModel) bool {
 func (m clusterResourceModel) createRequest() client.ClusterCreate {
 	tier := client.ClusterTier(m.Tier.ValueString())
 	bundle := client.ClusterCreateComponentBundleVersion(m.ComponentBundleVersion.ValueString())
-	autoscaling, multiRegion := m.AutoscalingEnabled.ValueBool(), m.MultiRegion.ValueBool()
+	multiRegion := m.MultiRegion.ValueBool()
 	body := client.ClusterCreate{
 		Name:                   m.Name.ValueString(),
 		OrganizationId:         sentUUID(m.OrganizationID),
@@ -300,7 +308,7 @@ func (m clusterResourceModel) createRequest() client.ClusterCreate {
 		ServerType:             sentString(m.ServerType),
 		KubernetesVersion:      sentString(m.KubernetesMinor),
 		ComponentBundleVersion: &bundle,
-		AutoscalingEnabled:     &autoscaling,
+		AutoscalingEnabled:     sentBool(m.AutoscalingEnabled),
 		MinNodes:               sentInt(m.MinNodes),
 		MaxNodes:               sentInt(m.MaxNodes),
 		MultiRegion:            &multiRegion,
