@@ -217,10 +217,10 @@ func clusterResourceSchema(ctx context.Context) schema.Schema {
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"autoscaling_enabled": schema.BoolAttribute{
-				Optional:    true,
-				Computed:    true,
-				Default:     booldefault.StaticBool(false),
-				Description: "Whether the number of worker nodes follows the load. Defaults to false.",
+				Optional:      true,
+				Computed:      true,
+				Description:   "Whether the number of worker nodes follows the load. Unset at create, the platform's default applies.",
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 			},
 			"min_nodes": nodes("Fewest worker nodes, 1 to 100. Needs `autoscaling_enabled`: for a fixed number " +
 				"of worker nodes, set `min_nodes` and `max_nodes` both to it. Unset keeps the current value; a " +
