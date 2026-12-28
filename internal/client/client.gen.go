@@ -105,6 +105,48 @@ func (e ClusterCreateComponentBundleVersion) Valid() bool {
 	}
 }
 
+// Defines values for ClusterCreateWorkerSize.
+const (
+	ClusterCreateWorkerSizeN16x32 ClusterCreateWorkerSize = "16x32"
+	ClusterCreateWorkerSizeN4x8   ClusterCreateWorkerSize = "4x8"
+	ClusterCreateWorkerSizeN8x16  ClusterCreateWorkerSize = "8x16"
+)
+
+// Valid indicates whether the value is a known member of the ClusterCreateWorkerSize enum.
+func (e ClusterCreateWorkerSize) Valid() bool {
+	switch e {
+	case ClusterCreateWorkerSizeN16x32:
+		return true
+	case ClusterCreateWorkerSizeN4x8:
+		return true
+	case ClusterCreateWorkerSizeN8x16:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClusterResponseWorkerSize.
+const (
+	ClusterResponseWorkerSizeN16x32 ClusterResponseWorkerSize = "16x32"
+	ClusterResponseWorkerSizeN4x8   ClusterResponseWorkerSize = "4x8"
+	ClusterResponseWorkerSizeN8x16  ClusterResponseWorkerSize = "8x16"
+)
+
+// Valid indicates whether the value is a known member of the ClusterResponseWorkerSize enum.
+func (e ClusterResponseWorkerSize) Valid() bool {
+	switch e {
+	case ClusterResponseWorkerSizeN16x32:
+		return true
+	case ClusterResponseWorkerSizeN4x8:
+		return true
+	case ClusterResponseWorkerSizeN8x16:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClusterStatus.
 const (
 	ClusterStatusDeleting     ClusterStatus = "deleting"
@@ -171,6 +213,27 @@ func (e ClusterUpdateComponentBundleVersion) Valid() bool {
 	case ClusterUpdateComponentBundleVersionLatest:
 		return true
 	case ClusterUpdateComponentBundleVersionStable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ClusterUpdateWorkerSize.
+const (
+	ClusterUpdateWorkerSizeN16x32 ClusterUpdateWorkerSize = "16x32"
+	ClusterUpdateWorkerSizeN4x8   ClusterUpdateWorkerSize = "4x8"
+	ClusterUpdateWorkerSizeN8x16  ClusterUpdateWorkerSize = "8x16"
+)
+
+// Valid indicates whether the value is a known member of the ClusterUpdateWorkerSize enum.
+func (e ClusterUpdateWorkerSize) Valid() bool {
+	switch e {
+	case ClusterUpdateWorkerSizeN16x32:
+		return true
+	case ClusterUpdateWorkerSizeN4x8:
+		return true
+	case ClusterUpdateWorkerSizeN8x16:
 		return true
 	default:
 		return false
@@ -419,16 +482,27 @@ type ClusterCreate struct {
 	MultiRegion            *bool                                 `json:"multi_region,omitempty"`
 	Name                   string                                `json:"name"`
 	OrganizationId         nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
-	Provider               nullable.Nullable[string]             `json:"provider,omitempty"`
-	Region                 nullable.Nullable[string]             `json:"region,omitempty"`
-	RegionLocations        nullable.Nullable[[]string]           `json:"region_locations,omitempty"`
-	ServerType             nullable.Nullable[string]             `json:"server_type,omitempty"`
-	Tier                   *ClusterTier                          `json:"tier,omitempty"`
-	UseByoc                *bool                                 `json:"use_byoc,omitempty"`
+
+	// Provider Cloud provider, required for Dedicated and Dedicated HA clusters. For one that is not in your own cloud account, send hetzner while enabled is true in GET /pricing/clusters
+	Provider nullable.Nullable[string] `json:"provider,omitempty"`
+
+	// QuotedServerTypes Single-location Hetzner dedicated and production clusters: the server types of the plan shown before creating it. The cluster is built from them; when Hetzner's catalogue no longer gives the same plan, or none can be made now, it is not created: 409 quote_changed, whose detail's plan is the plan it gives now (as GET /providers/hetzner/plan lists it), or 503 quote_unconfirmed.
+	QuotedServerTypes nullable.Nullable[QuotedServerTypes] `json:"quoted_server_types,omitempty"`
+	Region            nullable.Nullable[string]            `json:"region,omitempty"`
+	RegionLocations   nullable.Nullable[[]string]          `json:"region_locations,omitempty"`
+	ServerType        nullable.Nullable[string]            `json:"server_type,omitempty"`
+	Tier              *ClusterTier                         `json:"tier,omitempty"`
+	UseByoc           *bool                                `json:"use_byoc,omitempty"`
+
+	// WorkerSize Size of each worker, vCPU x GB of memory. Only for Dedicated and Dedicated HA clusters billed at one hourly rate with the servers included (GET /pricing/clusters), which take it instead of server_type; 4x8 when omitted
+	WorkerSize nullable.Nullable[ClusterCreateWorkerSize] `json:"worker_size,omitempty"`
 }
 
 // ClusterCreateComponentBundleVersion defines model for ClusterCreate.ComponentBundleVersion.
 type ClusterCreateComponentBundleVersion string
+
+// ClusterCreateWorkerSize defines model for ClusterCreate.WorkerSize.
+type ClusterCreateWorkerSize string
 
 // ClusterListResponse defines model for ClusterListResponse.
 type ClusterListResponse struct {
@@ -505,7 +579,13 @@ type ClusterResponse struct {
 	UpdatedAt               time.Time                 `json:"updated_at"`
 	UpgradeAvailable        *bool                     `json:"upgrade_available,omitempty"`
 	UpgradeAvailableVersion nullable.Nullable[string] `json:"upgrade_available_version,omitempty"`
+
+	// WorkerSize Size of each worker, vCPU x GB of memory, of a Dedicated or Dedicated HA cluster billed at one hourly rate with the servers included: what it is charged for, also while server_type is larger because the size was sold out. Null for every other cluster
+	WorkerSize nullable.Nullable[ClusterResponseWorkerSize] `json:"worker_size,omitempty"`
 }
+
+// ClusterResponseWorkerSize defines model for ClusterResponse.WorkerSize.
+type ClusterResponseWorkerSize string
 
 // ClusterStatus defines model for ClusterStatus.
 type ClusterStatus string
@@ -521,7 +601,7 @@ type ClusterTier string
 // tier's defaults, as a new cluster gets. A field equal
 // to the stored value changes nothing. A field the cluster cannot have is
 // refused only when it differs from the stored value. Fields a cluster cannot
-// change, such as name, provider, region and tier, are refused.
+// change, such as provider, region and tier, are refused.
 type ClusterUpdate struct {
 	// AutoscalingEnabled Whether the cluster adds and removes worker nodes by load
 	AutoscalingEnabled nullable.Nullable[bool] `json:"autoscaling_enabled,omitempty"`
@@ -543,15 +623,24 @@ type ClusterUpdate struct {
 	// MinNodes Fewest worker nodes
 	MinNodes nullable.Nullable[int] `json:"min_nodes,omitempty"`
 
+	// Name The cluster's new name, by the rules for a new cluster's: it must not be the name of another cluster of the organization. Nothing on the cluster changes: its servers and other resources at the provider keep the name it was created with
+	Name nullable.Nullable[string] `json:"name,omitempty"`
+
 	// RegionLocations The datacenters a multi-region cluster's workers are spread over
 	RegionLocations nullable.Nullable[[]string] `json:"region_locations,omitempty"`
 
 	// ServerType Machine type of the worker nodes; a change replaces them one at a time
 	ServerType nullable.Nullable[string] `json:"server_type,omitempty"`
+
+	// WorkerSize Size of each worker, vCPU x GB of memory. Only for Dedicated and Dedicated HA clusters billed at one hourly rate with the servers included (GET /pricing/clusters), which take it instead of server_type; a change replaces the workers one at a time
+	WorkerSize nullable.Nullable[ClusterUpdateWorkerSize] `json:"worker_size,omitempty"`
 }
 
 // ClusterUpdateComponentBundleVersion defines model for ClusterUpdate.ComponentBundleVersion.
 type ClusterUpdateComponentBundleVersion string
+
+// ClusterUpdateWorkerSize defines model for ClusterUpdate.WorkerSize.
+type ClusterUpdateWorkerSize string
 
 // ClusterUpdateFailure A step of the changes of a cluster's settings whose latest job failed. Until a later change of its
 // settings is applied, the cluster does not run them as the cluster reads them.
@@ -701,9 +790,12 @@ type DatabaseUpdate struct {
 
 // DeploymentCreate defines model for DeploymentCreate.
 type DeploymentCreate struct {
-	AdditionalPorts       nullable.Nullable[[]AdditionalPort]      `json:"additional_ports,omitempty"`
-	AppType               *AppType                                 `json:"app_type,omitempty"`
-	Args                  nullable.Nullable[[]string]              `json:"args,omitempty"`
+	AdditionalPorts nullable.Nullable[[]AdditionalPort] `json:"additional_ports,omitempty"`
+	AppType         *AppType                            `json:"app_type,omitempty"`
+	Args            nullable.Nullable[[]string]         `json:"args,omitempty"`
+
+	// AvoidInterruptions For apps with one copy that start slowly: Mengi does not move the app to save or balance capacity. The server it runs on cannot be removed while the app is there, which can cost more on clusters with automatic scaling. Planned updates of servers and Kubernetes still restart the app. Switching this restarts the app once; automatic CPU and memory right-sizing then applies at its next restart. Docker deployments on dedicated clusters only. Off by default.
+	AvoidInterruptions    nullable.Nullable[bool]                  `json:"avoid_interruptions,omitempty"`
 	Backups               nullable.Nullable[BackupsConfig]         `json:"backups,omitempty"`
 	ClusterId             openapi_types.UUID                       `json:"cluster_id"`
 	Command               nullable.Nullable[[]string]              `json:"command,omitempty"`
@@ -746,6 +838,7 @@ type DeploymentResponse struct {
 	AdditionalPorts       nullable.Nullable[[]AdditionalPort]      `json:"additional_ports,omitempty"`
 	AppType               AppType                                  `json:"app_type"`
 	Args                  nullable.Nullable[[]string]              `json:"args,omitempty"`
+	AvoidInterruptions    nullable.Nullable[bool]                  `json:"avoid_interruptions,omitempty"`
 	Backups               nullable.Nullable[BackupsConfig]         `json:"backups,omitempty"`
 	ClusterError          nullable.Nullable[string]                `json:"cluster_error,omitempty"`
 	ClusterId             openapi_types.UUID                       `json:"cluster_id"`
@@ -801,8 +894,11 @@ type DeploymentStatus string
 // config always hold a value and ignore null. A request that changes
 // nothing does not redeploy.
 type DeploymentUpdate struct {
-	AdditionalPorts       nullable.Nullable[[]AdditionalPort]      `json:"additional_ports,omitempty"`
-	Args                  nullable.Nullable[[]string]              `json:"args,omitempty"`
+	AdditionalPorts nullable.Nullable[[]AdditionalPort] `json:"additional_ports,omitempty"`
+	Args            nullable.Nullable[[]string]         `json:"args,omitempty"`
+
+	// AvoidInterruptions For apps with one copy that start slowly: Mengi does not move the app to save or balance capacity. The server it runs on cannot be removed while the app is there, which can cost more on clusters with automatic scaling. Planned updates of servers and Kubernetes still restart the app. Switching this restarts the app once; automatic CPU and memory right-sizing then applies at its next restart. Docker deployments on dedicated clusters only. Off by default.
+	AvoidInterruptions    nullable.Nullable[bool]                  `json:"avoid_interruptions,omitempty"`
 	Backups               nullable.Nullable[BackupsConfig]         `json:"backups,omitempty"`
 	Command               nullable.Nullable[[]string]              `json:"command,omitempty"`
 	Config                nullable.Nullable[map[string]any]        `json:"config,omitempty"`
@@ -926,6 +1022,13 @@ type OrganizationResponse struct {
 
 // OrganizationRole defines model for OrganizationRole.
 type OrganizationRole string
+
+// QuotedServerTypes The server types the quote shown for a new Hetzner cluster lists (GET /providers/hetzner/plan).
+type QuotedServerTypes struct {
+	ControlPlane string `json:"control_plane"`
+	NatGateway   string `json:"nat_gateway"`
+	Worker       string `json:"worker"`
+}
 
 // RegionLocationsUpdate Schema for updating multi-region locations on a Hetzner production cluster.
 type RegionLocationsUpdate struct {
