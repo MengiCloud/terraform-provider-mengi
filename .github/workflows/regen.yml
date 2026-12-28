@@ -227,13 +227,17 @@ jobs:
           echo "merged regen pull request: $(jq -r '"#\(.number) from \(.head.ref)"' <<< "$hit")"
           echo "pr=$(jq -r .number <<< "$hit")" >> "$GITHUB_OUTPUT"
           echo "sha=$(jq -r .merge_commit_sha <<< "$hit")" >> "$GITHUB_OUTPUT"
+      # Its own step: the script puts pulumi on the PATH of the steps after it.
+      - name: Clone the Pulumi provider and install Pulumi
+        if: ${{ steps.merged.outputs.pr != '' }}
+        run: |
+          git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
+          bash .pulumi/scripts/install-pulumi.sh
       - name: Regenerate the Pulumi provider and plan
         if: ${{ steps.merged.outputs.pr != '' }}
         env:
           SHA: ${{ steps.merged.outputs.sha }}
         run: |
-          git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
-          bash .pulumi/scripts/install-pulumi.sh
           python3 .mengicloud/scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi" --prepare --plan-file regen-plan.json
           branch=$(jq -r '.open_branch // empty' regen-plan.json)
           if [ -n "$branch" ]; then
