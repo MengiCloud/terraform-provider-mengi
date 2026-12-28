@@ -156,11 +156,14 @@ jobs:
           if [ "$VERDICT" = additive ] && [ "$required" -gt 0 ] && [ "$done" -ge "$required" ] && [ "$green" = true ]; then
             # expectedHeadOid binds the merge to the classified commit: if the
             # head moved since the re-check above, the mutation fails instead of
-            # merging a different revision. A PR whose checks are all green and
-            # unblocked (CLEAN) merges at once; the rest is armed for auto-merge.
+            # merging a different revision. GitHub arms auto-merge only on a PR
+            # it blocks. One it would merge now is merged now: CLEAN, or
+            # UNSTABLE, which means that only checks that are not required are
+            # pending or failed. This job is one of those, so its own PR is
+            # never CLEAN here.
             pr_id=$(gh pr view "$PR" --json id -q .id)
             state=$(gh pr view "$PR" --json mergeStateStatus -q .mergeStateStatus)
-            if [ "$state" = "CLEAN" ]; then
+            if [ "$state" = CLEAN ] || [ "$state" = UNSTABLE ]; then
               GH_TOKEN="$REGEN_TOKEN" gh api graphql \
                 -f query='mutation($id:ID!,$head:GitObjectID!){mergePullRequest(input:{pullRequestId:$id,expectedHeadOid:$head,mergeMethod:SQUASH}){pullRequest{number state}}}' \
                 -F id="$pr_id" -F head="$HEAD"
@@ -170,7 +173,7 @@ jobs:
                 -F id="$pr_id" -F head="$HEAD"
             fi
             gh pr edit "$PR" --remove-label needs-review 2>/dev/null || true
-            echo "auto-merge enabled"
+            echo "merged, or auto-merge enabled"
           else
             GH_TOKEN="$REGEN_TOKEN" gh pr merge "$PR" --disable-auto 2>/dev/null || true
             gh label create needs-review \
@@ -224,13 +227,17 @@ jobs:
           echo "merged regen pull request: $(jq -r '"#\(.number) from \(.head.ref)"' <<< "$hit")"
           echo "pr=$(jq -r .number <<< "$hit")" >> "$GITHUB_OUTPUT"
           echo "sha=$(jq -r .merge_commit_sha <<< "$hit")" >> "$GITHUB_OUTPUT"
+      # Its own step: the script puts pulumi on the PATH of the steps after it.
+      - name: Clone the Pulumi provider and install Pulumi
+        if: ${{ steps.merged.outputs.pr != '' }}
+        run: |
+          git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
+          bash .pulumi/scripts/install-pulumi.sh
       - name: Regenerate the Pulumi provider and plan
         if: ${{ steps.merged.outputs.pr != '' }}
         env:
           SHA: ${{ steps.merged.outputs.sha }}
         run: |
-          git clone --quiet https://github.com/MengiCloud/pulumi-mengi.git .pulumi
-          bash .pulumi/scripts/install-pulumi.sh
           python3 .mengicloud/scripts/providers/regen_pr.py pulumi "$SHA" --checkout "$GITHUB_WORKSPACE/.pulumi" --prepare --plan-file regen-plan.json
           branch=$(jq -r '.open_branch // empty' regen-plan.json)
           if [ -n "$branch" ]; then
