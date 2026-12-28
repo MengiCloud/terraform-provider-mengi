@@ -120,26 +120,25 @@ jobs:
             stand_down
             exit 0
           fi
-          # The REST protection endpoint needs admin, which the GITHUB_TOKEN
-          # has no scope for; the GraphQL rule reads fine. Resolve it through
-          # the main ref, so a wildcard rule such as "*" that also protects
-          # main is found.
-          required=$(gh api graphql \
-            -q '.data.repository.ref.branchProtectionRule.requiredStatusCheckContexts // [] | length' \
-            -f query='query($owner:String!,$name:String!){repository(owner:$owner,name:$name){ref(qualifiedName:"refs/heads/main"){branchProtectionRule{requiredStatusCheckContexts}}}}' \
-            -F owner="${GITHUB_REPOSITORY%%/*}" -F name="${GITHUB_REPOSITORY#*/}")
-          echo "required checks on main: $required"
           # Wait until every required check has completed, so a green run
-          # decides and a failing one labels, without a later event.
+          # decides and a failing one labels, without a later event. The
+          # GITHUB_TOKEN cannot read main's protection rule: reading it needs
+          # an administration scope the token cannot be granted. gh pr
+          # checks marks each check isRequired instead, which needs only
+          # pull-requests read.
           checks='[]'
+          required=0
+          done=0
           for _ in $(seq 1 40); do
             # An empty required set makes gh exit non-zero; that is zero checks, not a failure.
             checks=$(gh pr checks "$PR" --required --json name,bucket 2>/dev/null || echo '[]')
+            required=$(jq 'length' <<< "$checks")
             done=$(jq 'map(select(.bucket != "pending")) | length' <<< "$checks")
             if [ "$done" -ge "$required" ]; then break; fi
             echo "waiting for required checks: $done/$required completed"
             sleep 30
           done
+          echo "required checks: $required, completed: $done"
           # The wait above can span minutes; retargeting or a new push is not
           # one of this workflow's events, so bind the decision to the head and
           # base as they are now, not as they were before the wait.
