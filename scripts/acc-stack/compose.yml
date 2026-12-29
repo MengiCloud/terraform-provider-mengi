@@ -21,7 +21,7 @@ services:
     container_name: !reset null
     ports: !reset []
   openbao:
-    image: openbao/openbao:2.7.3
+    image: openbao/openbao:2.7.4
     command: server -dev -dev-no-store-token -dev-listen-address=0.0.0.0:8200
     environment:
       - BAO_DEV_ROOT_TOKEN_ID=tfacc-openbao-dev-root  # gitleaks:allow (throwaway dev-server root token)
