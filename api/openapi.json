@@ -2838,6 +2838,12 @@
       "title": "Created At",
       "type": "string"
      },
+     "database_access_limit_supported": {
+      "default": false,
+      "description": "Whether external access to a database on this cluster can be limited to certain IP addresses (the database's external_access_allowed_cidrs)",
+      "title": "Database Access Limit Supported",
+      "type": "boolean"
+     },
      "display_order": {
       "anyOf": [
        {
@@ -4171,6 +4177,22 @@
       "title": "External Access",
       "type": "boolean"
      },
+     "external_access_allowed_cidrs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 50,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The IPv4 addresses and ranges (CIDR) that can connect to the database from outside its cluster while external access is on, such as 203.0.113.7 or 203.0.113.0/24. The load balancer refuses every other address. Without a list any address can connect. You can set a list only on clusters whose database_access_limit_supported is true, and not for replicated databases.",
+      "title": "External Access Allowed Cidrs"
+     },
      "max_connections": {
       "anyOf": [
        {
@@ -4529,6 +4551,21 @@
       "title": "External Access",
       "type": "boolean"
      },
+     "external_access_allowed_cidrs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The IPv4 ranges that can connect from outside the cluster while external access is on. Null or empty when any address can connect",
+      "title": "External Access Allowed Cidrs"
+     },
      "external_host": {
       "anyOf": [
        {
@@ -4802,6 +4839,22 @@
        }
       ],
       "title": "External Access"
+     },
+     "external_access_allowed_cidrs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 50,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The IPv4 addresses and ranges (CIDR) that can connect to the database from outside its cluster while external access is on, such as 203.0.113.7 or 203.0.113.0/24. The load balancer refuses every other address. Without a list any address can connect. You can set a list only on clusters whose database_access_limit_supported is true, and not for replicated databases. An update replaces the whole list. An empty list lets any address connect again. The database doesn't restart.",
+      "title": "External Access Allowed Cidrs"
      },
      "max_connections": {
       "anyOf": [
