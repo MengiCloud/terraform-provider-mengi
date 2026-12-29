@@ -2838,6 +2838,12 @@
       "title": "Created At",
       "type": "string"
      },
+     "database_access_limit_supported": {
+      "default": false,
+      "description": "Whether external access to a database on this cluster can be limited to certain IP addresses (the database's external_access_allowed_cidrs)",
+      "title": "Database Access Limit Supported",
+      "type": "boolean"
+     },
      "display_order": {
       "anyOf": [
        {
@@ -4171,6 +4177,22 @@
       "title": "External Access",
       "type": "boolean"
      },
+     "external_access_allowed_cidrs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 50,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The IPv4 addresses and ranges (CIDR) that can connect to the database from outside its cluster while external access is on, such as 203.0.113.7 or 203.0.113.0/24. The load balancer refuses every other address. Without a list any address can connect. You can set a list only on clusters whose database_access_limit_supported is true, and not for replicated databases.",
+      "title": "External Access Allowed Cidrs"
+     },
      "max_connections": {
       "anyOf": [
        {
@@ -4401,6 +4423,33 @@
     "title": "DatabaseListResponse",
     "type": "object"
    },
+   "DatabasePromoteRequest": {
+    "properties": {
+     "accept_data_loss": {
+      "default": false,
+      "description": "Promote the replica although the primary is down. Writes that the replica did not receive are lost. The primary is stopped as soon as its cluster can be reached. Until then it may take writes, which are lost too. It keeps its data until you rebuild it",
+      "title": "Accept Data Loss",
+      "type": "boolean"
+     }
+    },
+    "title": "DatabasePromoteRequest",
+    "type": "object"
+   },
+   "DatabaseRebuildRequest": {
+    "properties": {
+     "delete_data": {
+      "const": true,
+      "description": "Confirms that the data of this replica is deleted, including writes that only it has",
+      "title": "Delete Data",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "delete_data"
+    ],
+    "title": "DatabaseRebuildRequest",
+    "type": "object"
+   },
    "DatabaseResponse": {
     "properties": {
      "backup_enabled": {
@@ -4529,6 +4578,21 @@
       "title": "External Access",
       "type": "boolean"
      },
+     "external_access_allowed_cidrs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The IPv4 ranges that can connect from outside the cluster while external access is on. Null or empty when any address can connect",
+      "title": "External Access Allowed Cidrs"
+     },
      "external_host": {
       "anyOf": [
        {
@@ -4622,6 +4686,19 @@
       ],
       "title": "Replication Host"
      },
+     "replication_interrupted_since": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "When this replica stopped receiving changes. Null once it is up to date again",
+      "title": "Replication Interrupted Since"
+     },
      "replication_lag_bytes": {
       "anyOf": [
        {
@@ -4665,6 +4742,7 @@
         "type": "null"
        }
       ],
+      "description": "Whether this replica follows its primary, checked every minute while it runs: `streaming` (up to date), `catching_up` (receives changes but is behind), `disconnected` (receives no changes) or `unknown` (the last check could not reach the replica or its primary). Null for any other database and before the first check",
       "title": "Replication Status"
      },
      "status": {
@@ -4718,7 +4796,11 @@
      "error",
      "deleting",
      "restoring",
-     "updating"
+     "updating",
+     "switching",
+     "stopping",
+     "stopped",
+     "rebuilding"
     ],
     "title": "DatabaseStatus",
     "type": "string"
@@ -4802,6 +4884,22 @@
        }
       ],
       "title": "External Access"
+     },
+     "external_access_allowed_cidrs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 50,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The IPv4 addresses and ranges (CIDR) that can connect to the database from outside its cluster while external access is on, such as 203.0.113.7 or 203.0.113.0/24. The load balancer refuses every other address. Without a list any address can connect. You can set a list only on clusters whose database_access_limit_supported is true, and not for replicated databases. An update replaces the whole list. An empty list lets any address connect again. The database doesn't restart.",
+      "title": "External Access Allowed Cidrs"
      },
      "max_connections": {
       "anyOf": [
@@ -17599,7 +17697,7 @@
   },
   "/api/v1/databases/{database_id}/promote": {
    "post": {
-    "description": "Promote a replica to primary within its replication group.",
+    "description": "Make a replica the primary of its replication group.\n\nBy default no data is lost. This needs a working primary. The primary\nstops taking writes, the replica receives everything written so far and\nthen becomes the primary. The old primary continues as a replica. Writes\nfail for a short time in between. If the replica cannot catch up, the\ncurrent primary takes over again and nothing changes.\n\nWhen the primary is down, set `accept_data_loss`. The replica then becomes\nthe primary with the data it has. The old primary is `stopping` until its\ncluster can be reached, and may take writes until then. After that it is\n`stopped`. POST /databases/{database_id}/rebuild makes it a replica again.\nIf the primary still works, nothing changes.\n\nApplications that write must connect to the new primary afterwards.\n\nRuns in the background. The databases have the status `switching` until\nthe promotion has finished, then `running` again. If the replica was not\npromoted, `error_message` says why. Responds 400 when the database is not\na replica. Responds 409 when a database of the group is not running, other\nthan an old primary that waits for its rebuild. With `accept_data_loss`,\nit responds 409 when this database is not running or the primary is being\nchanged.",
     "operationId": "promote_database_api_v1_databases__database_id__promote_post",
     "parameters": [
      {
@@ -17613,6 +17711,15 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DatabasePromoteRequest"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -17636,6 +17743,60 @@
      }
     },
     "summary": "Promote Database",
+    "tags": [
+     "databases"
+    ]
+   }
+  },
+  "/api/v1/databases/{database_id}/rebuild": {
+   "post": {
+    "description": "Delete the data of a replica and copy it from the primary again.\n\nUse it for an old primary that was replaced while it was down (`stopped`)\nand for a replica that stopped following its primary. Writes that only\nthis database has are lost. The primary keeps working.\n\nRuns in the background. The database is `rebuilding`, `pending` and\n`provisioning`, then `running`. Responds 409 when the primary is not\nrunning, and when neither situation applies to the database.",
+    "operationId": "rebuild_database_api_v1_databases__database_id__rebuild_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "database_id",
+      "required": true,
+      "schema": {
+       "format": "uuid",
+       "title": "Database Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DatabaseRebuildRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DatabaseResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Rebuild Database",
     "tags": [
      "databases"
     ]
