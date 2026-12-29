@@ -516,7 +516,10 @@ type ClusterResponse struct {
 	CloudCredentialId      nullable.Nullable[openapi_types.UUID] `json:"cloud_credential_id,omitempty"`
 	ComponentBundleVersion *string                               `json:"component_bundle_version,omitempty"`
 	CreatedAt              time.Time                             `json:"created_at"`
-	DisplayOrder           nullable.Nullable[int]                `json:"display_order,omitempty"`
+
+	// DatabaseAccessLimitSupported Whether external access to a database on this cluster can be limited to certain IP addresses (the database's external_access_allowed_cidrs)
+	DatabaseAccessLimitSupported *bool                  `json:"database_access_limit_supported,omitempty"`
+	DisplayOrder                 nullable.Nullable[int] `json:"display_order,omitempty"`
 
 	// DnsCredentialId The DNS credential whose domain the cluster manages records in; null for none
 	DnsCredentialId nullable.Nullable[openapi_types.UUID] `json:"dns_credential_id,omitempty"`
@@ -678,9 +681,12 @@ type DatabaseCreate struct {
 	EngineVersion       string                      `json:"engine_version"`
 	Extensions          nullable.Nullable[[]string] `json:"extensions,omitempty"`
 	ExternalAccess      *bool                       `json:"external_access,omitempty"`
-	MaxConnections      nullable.Nullable[int]      `json:"max_connections,omitempty"`
-	MemoryRequestMb     nullable.Nullable[int]      `json:"memory_request_mb,omitempty"`
-	Name                string                      `json:"name"`
+
+	// ExternalAccessAllowedCidrs The IPv4 addresses and ranges (CIDR) that can connect to the database from outside its cluster while external access is on, such as 203.0.113.7 or 203.0.113.0/24. The load balancer refuses every other address. Without a list any address can connect. You can set a list only on clusters whose database_access_limit_supported is true, and not for replicated databases.
+	ExternalAccessAllowedCidrs nullable.Nullable[[]string] `json:"external_access_allowed_cidrs,omitempty"`
+	MaxConnections             nullable.Nullable[int]      `json:"max_connections,omitempty"`
+	MemoryRequestMb            nullable.Nullable[int]      `json:"memory_request_mb,omitempty"`
+	Name                       string                      `json:"name"`
 
 	// RestoreFromDatabaseId Start as a copy of this PostgreSQL database (same organization, backups enabled, at least one completed backup); the copy needs backup_enabled too. The copy recovers the latest state its backups and archived write-ahead log hold; choosing a backup or a point in time isn't supported.
 	RestoreFromDatabaseId nullable.Nullable[openapi_types.UUID] `json:"restore_from_database_id,omitempty"`
@@ -741,32 +747,35 @@ type DatabaseResponse struct {
 	CreatedAt            time.Time                  `json:"created_at"`
 
 	// CredentialSecrets The secrets that hold this database's credentials; the API never returns a password
-	CredentialSecrets   *DatabaseCredentialSecrets            `json:"credential_secrets,omitempty"`
-	DatabaseName        string                                `json:"database_name"`
-	Engine              DatabaseEngine                        `json:"engine"`
-	EngineVersion       string                                `json:"engine_version"`
-	ErrorMessage        nullable.Nullable[string]             `json:"error_message,omitempty"`
-	Extensions          nullable.Nullable[[]string]           `json:"extensions,omitempty"`
-	ExternalAccess      *bool                                 `json:"external_access,omitempty"`
-	ExternalHost        nullable.Nullable[string]             `json:"external_host,omitempty"`
-	FeeExemptUntil      nullable.Nullable[time.Time]          `json:"fee_exempt_until,omitempty"`
-	Id                  openapi_types.UUID                    `json:"id"`
-	MaxConnections      nullable.Nullable[int]                `json:"max_connections,omitempty"`
-	MemoryRequestMb     nullable.Nullable[int]                `json:"memory_request_mb,omitempty"`
-	Name                string                                `json:"name"`
-	OrganizationId      nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
-	Replicas            int                                   `json:"replicas"`
-	ReplicationGroupId  nullable.Nullable[openapi_types.UUID] `json:"replication_group_id,omitempty"`
-	ReplicationHost     nullable.Nullable[string]             `json:"replication_host,omitempty"`
-	ReplicationLagBytes nullable.Nullable[int]                `json:"replication_lag_bytes,omitempty"`
-	ReplicationRole     nullable.Nullable[string]             `json:"replication_role,omitempty"`
-	ReplicationSourceId nullable.Nullable[openapi_types.UUID] `json:"replication_source_id,omitempty"`
-	ReplicationStatus   nullable.Nullable[string]             `json:"replication_status,omitempty"`
-	Status              DatabaseStatus                        `json:"status"`
-	StorageSizeGb       int                                   `json:"storage_size_gb"`
-	Tier                DatabaseTier                          `json:"tier"`
-	UpdatedAt           time.Time                             `json:"updated_at"`
-	UserId              openapi_types.UUID                    `json:"user_id"`
+	CredentialSecrets *DatabaseCredentialSecrets  `json:"credential_secrets,omitempty"`
+	DatabaseName      string                      `json:"database_name"`
+	Engine            DatabaseEngine              `json:"engine"`
+	EngineVersion     string                      `json:"engine_version"`
+	ErrorMessage      nullable.Nullable[string]   `json:"error_message,omitempty"`
+	Extensions        nullable.Nullable[[]string] `json:"extensions,omitempty"`
+	ExternalAccess    *bool                       `json:"external_access,omitempty"`
+
+	// ExternalAccessAllowedCidrs The IPv4 ranges that can connect from outside the cluster while external access is on. Null or empty when any address can connect
+	ExternalAccessAllowedCidrs nullable.Nullable[[]string]           `json:"external_access_allowed_cidrs,omitempty"`
+	ExternalHost               nullable.Nullable[string]             `json:"external_host,omitempty"`
+	FeeExemptUntil             nullable.Nullable[time.Time]          `json:"fee_exempt_until,omitempty"`
+	Id                         openapi_types.UUID                    `json:"id"`
+	MaxConnections             nullable.Nullable[int]                `json:"max_connections,omitempty"`
+	MemoryRequestMb            nullable.Nullable[int]                `json:"memory_request_mb,omitempty"`
+	Name                       string                                `json:"name"`
+	OrganizationId             nullable.Nullable[openapi_types.UUID] `json:"organization_id,omitempty"`
+	Replicas                   int                                   `json:"replicas"`
+	ReplicationGroupId         nullable.Nullable[openapi_types.UUID] `json:"replication_group_id,omitempty"`
+	ReplicationHost            nullable.Nullable[string]             `json:"replication_host,omitempty"`
+	ReplicationLagBytes        nullable.Nullable[int]                `json:"replication_lag_bytes,omitempty"`
+	ReplicationRole            nullable.Nullable[string]             `json:"replication_role,omitempty"`
+	ReplicationSourceId        nullable.Nullable[openapi_types.UUID] `json:"replication_source_id,omitempty"`
+	ReplicationStatus          nullable.Nullable[string]             `json:"replication_status,omitempty"`
+	Status                     DatabaseStatus                        `json:"status"`
+	StorageSizeGb              int                                   `json:"storage_size_gb"`
+	Tier                       DatabaseTier                          `json:"tier"`
+	UpdatedAt                  time.Time                             `json:"updated_at"`
+	UserId                     openapi_types.UUID                    `json:"user_id"`
 }
 
 // DatabaseStatus defines model for DatabaseStatus.
@@ -783,9 +792,12 @@ type DatabaseUpdate struct {
 	CpuRequest          nullable.Nullable[float64]  `json:"cpu_request,omitempty"`
 	Extensions          nullable.Nullable[[]string] `json:"extensions,omitempty"`
 	ExternalAccess      nullable.Nullable[bool]     `json:"external_access,omitempty"`
-	MaxConnections      nullable.Nullable[int]      `json:"max_connections,omitempty"`
-	MemoryRequestMb     nullable.Nullable[int]      `json:"memory_request_mb,omitempty"`
-	StorageSizeGb       nullable.Nullable[int]      `json:"storage_size_gb,omitempty"`
+
+	// ExternalAccessAllowedCidrs The IPv4 addresses and ranges (CIDR) that can connect to the database from outside its cluster while external access is on, such as 203.0.113.7 or 203.0.113.0/24. The load balancer refuses every other address. Without a list any address can connect. You can set a list only on clusters whose database_access_limit_supported is true, and not for replicated databases. An update replaces the whole list. An empty list lets any address connect again. The database doesn't restart.
+	ExternalAccessAllowedCidrs nullable.Nullable[[]string] `json:"external_access_allowed_cidrs,omitempty"`
+	MaxConnections             nullable.Nullable[int]      `json:"max_connections,omitempty"`
+	MemoryRequestMb            nullable.Nullable[int]      `json:"memory_request_mb,omitempty"`
+	StorageSizeGb              nullable.Nullable[int]      `json:"storage_size_gb,omitempty"`
 }
 
 // DeploymentCreate defines model for DeploymentCreate.
