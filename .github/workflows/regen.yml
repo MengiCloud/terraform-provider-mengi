@@ -200,7 +200,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.13'
+          python-version: '3.15'
       # mengicloud is a private repository on git.mengi.cloud: the token is
       # only for this clone, and the checkout below runs no code from it that
       # could read it from .mengicloud/.git/config.
@@ -275,7 +275,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.13'
+          python-version: '3.15'
       # The artifact comes from a job that ran the Pulumi provider's own
       # scripts, so it is extracted into its own directory, never into the
       # mengicloud checkout whose script this job runs with the token.
