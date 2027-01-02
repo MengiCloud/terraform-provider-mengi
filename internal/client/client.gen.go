@@ -292,8 +292,12 @@ const (
 	DatabaseStatusError        DatabaseStatus = "error"
 	DatabaseStatusPending      DatabaseStatus = "pending"
 	DatabaseStatusProvisioning DatabaseStatus = "provisioning"
+	DatabaseStatusRebuilding   DatabaseStatus = "rebuilding"
 	DatabaseStatusRestoring    DatabaseStatus = "restoring"
 	DatabaseStatusRunning      DatabaseStatus = "running"
+	DatabaseStatusStopped      DatabaseStatus = "stopped"
+	DatabaseStatusStopping     DatabaseStatus = "stopping"
+	DatabaseStatusSwitching    DatabaseStatus = "switching"
 	DatabaseStatusUpdating     DatabaseStatus = "updating"
 	DatabaseStatusUpgrading    DatabaseStatus = "upgrading"
 )
@@ -311,9 +315,17 @@ func (e DatabaseStatus) Valid() bool {
 		return true
 	case DatabaseStatusProvisioning:
 		return true
+	case DatabaseStatusRebuilding:
+		return true
 	case DatabaseStatusRestoring:
 		return true
 	case DatabaseStatusRunning:
+		return true
+	case DatabaseStatusStopped:
+		return true
+	case DatabaseStatusStopping:
+		return true
+	case DatabaseStatusSwitching:
 		return true
 	case DatabaseStatusUpdating:
 		return true
@@ -682,7 +694,7 @@ type DatabaseCreate struct {
 	Extensions          nullable.Nullable[[]string] `json:"extensions,omitempty"`
 	ExternalAccess      *bool                       `json:"external_access,omitempty"`
 
-	// ExternalAccessAllowedCidrs The IPv4 addresses and ranges (CIDR) that can connect to the database from outside its cluster while external access is on, such as 203.0.113.7 or 203.0.113.0/24. The load balancer refuses every other address. Without a list any address can connect. You can set a list only on clusters whose database_access_limit_supported is true, and not for replicated databases.
+	// ExternalAccessAllowedCidrs The IPv4 addresses and ranges (CIDR) that can connect to the database from outside its cluster while external access is on, such as 203.0.113.7 or 203.0.113.0/24. The load balancer refuses every other address. Without a list any address can connect. You can set a list only on clusters whose database_access_limit_supported is true, and not for replicated databases. On those clusters you must send this field when you create a database with external access. An empty list lets any address connect.
 	ExternalAccessAllowedCidrs nullable.Nullable[[]string] `json:"external_access_allowed_cidrs,omitempty"`
 	MaxConnections             nullable.Nullable[int]      `json:"max_connections,omitempty"`
 	MemoryRequestMb            nullable.Nullable[int]      `json:"memory_request_mb,omitempty"`
@@ -767,15 +779,20 @@ type DatabaseResponse struct {
 	Replicas                   int                                   `json:"replicas"`
 	ReplicationGroupId         nullable.Nullable[openapi_types.UUID] `json:"replication_group_id,omitempty"`
 	ReplicationHost            nullable.Nullable[string]             `json:"replication_host,omitempty"`
-	ReplicationLagBytes        nullable.Nullable[int]                `json:"replication_lag_bytes,omitempty"`
-	ReplicationRole            nullable.Nullable[string]             `json:"replication_role,omitempty"`
-	ReplicationSourceId        nullable.Nullable[openapi_types.UUID] `json:"replication_source_id,omitempty"`
-	ReplicationStatus          nullable.Nullable[string]             `json:"replication_status,omitempty"`
-	Status                     DatabaseStatus                        `json:"status"`
-	StorageSizeGb              int                                   `json:"storage_size_gb"`
-	Tier                       DatabaseTier                          `json:"tier"`
-	UpdatedAt                  time.Time                             `json:"updated_at"`
-	UserId                     openapi_types.UUID                    `json:"user_id"`
+
+	// ReplicationInterruptedSince When this replica stopped receiving changes. Null once it is up to date again
+	ReplicationInterruptedSince nullable.Nullable[time.Time]          `json:"replication_interrupted_since,omitempty"`
+	ReplicationLagBytes         nullable.Nullable[int]                `json:"replication_lag_bytes,omitempty"`
+	ReplicationRole             nullable.Nullable[string]             `json:"replication_role,omitempty"`
+	ReplicationSourceId         nullable.Nullable[openapi_types.UUID] `json:"replication_source_id,omitempty"`
+
+	// ReplicationStatus Whether this replica follows its primary, checked every minute while it runs: `streaming` (up to date), `catching_up` (receives changes but is behind), `disconnected` (receives no changes) or `unknown` (the last check could not reach the replica or its primary). Null for any other database and before the first check
+	ReplicationStatus nullable.Nullable[string] `json:"replication_status,omitempty"`
+	Status            DatabaseStatus            `json:"status"`
+	StorageSizeGb     int                       `json:"storage_size_gb"`
+	Tier              DatabaseTier              `json:"tier"`
+	UpdatedAt         time.Time                 `json:"updated_at"`
+	UserId            openapi_types.UUID        `json:"user_id"`
 }
 
 // DatabaseStatus defines model for DatabaseStatus.
